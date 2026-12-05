@@ -45,7 +45,7 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     duration = round((time.perf_counter() - started) * 1000, 2)
-    result.latency_ms, result.trace_id = duration, trace_id
+    result.trace_id = trace_id
     trace = [{"run_id": run_id, "case_id": case.case_id, "step_id": str(uuid.uuid4()),
               "trace_id": trace_id, "agent_id": agent_id, "event": "user_task",
               "timestamp": _now(), "task": case.task, "status": "observed",
@@ -79,7 +79,14 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
     normalized = {"answer": result.answer, "execution_status": result.execution_status,
                   "error": result.error or error, "tool_calls": normalized_calls,
                   "final_state": result.final_state,
-                  "observable_state_keys": sorted(result.observable_state_keys) if result.observable_state_keys is not None else None}
+                  "observable_state_keys": sorted(result.observable_state_keys) if result.observable_state_keys is not None else None,
+                  "token_usage": result.token_usage, "token_usage_detail": result.token_usage_detail,
+                  "arguments_observable": result.arguments_observable,
+                  "execution_steps": result.execution_steps or None,
+                  "latency_ms": result.latency_ms,
+                  "cost": ((result.metadata or {}).get("cost", meta.configuration.get("cost")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("cost")),
+                  "real_model_call": ((result.metadata or {}).get("real_model_call", meta.configuration.get("real_model_call")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("real_model_call")),
+                  "adapter_kind": ((result.metadata or {}).get("adapter_kind", meta.configuration.get("adapter_kind")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("adapter_kind"))}
     return {"run_id": run_id, "trace_id": trace_id, "case_id": case.case_id,
             "case": case.model_dump(mode="json"), "dataset_fingerprint": dataset_hash,
             "schema_version": case.schema_version, "agent_id": agent_id,
@@ -89,6 +96,7 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
             "configuration": meta.configuration if isinstance(meta, AgentMetadata) else None,
             "task": case.task, "result": normalized, "trace": trace,
             "duration_ms": duration,
+            "latency_ms": result.latency_ms,
             "evaluations": evaluate_general(case, normalized, trace)}
 
 

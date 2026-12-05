@@ -82,7 +82,9 @@ def evaluate(case, result: AgentResult) -> dict:
     state_scored = bool(scored_state) or not case.expected_state
     state_match: bool | None = state_ok if state_scored else None
 
-    arguments_observable = getattr(result, "arguments_observable", True)
+    # None means the adapter did not report this capability; preserve the legacy
+    # deterministic fixture contract and only relax checks for an explicit False.
+    arguments_observable = getattr(result, "arguments_observable", None) is not False
     actual = [(call.name, call.arguments) for call in result.tool_calls]
     expected = [(call.name, call.arguments) for call in case.expected_tools]
     if arguments_observable:

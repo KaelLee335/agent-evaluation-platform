@@ -1,0 +1,129 @@
+"""Injectable OpenAI-compatible adapter restricted to in-memory fixture tools."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+import httpx
+
+from harness.execution import AgentMetadata, AgentResult, ToolCall
+from harness.general_demo import LocalMockTools
+
+
+def _http_transport(url: str, *, headers: dict, json_body: dict, timeout: float):
+    return httpx.post(url, headers=headers, json=json_body, timeout=timeout)
+
+
+class GeneralAgentAdapter:
+    """Tool-calling adapter. Inject transport for deterministic offline use."""
+
+    def __init__(self, transport: Callable | None = None, *, max_rounds: int = 8, timeout: float = 30):
+        self.transport = transport or _http_transport
+        self._real_transport = transport is None
+        self.tools = LocalMockTools()
+        self.max_rounds, self.timeout = max_rounds, timeout
+        self.base_url = os.getenv("GENERAL_AGENT_BASE_URL")
+        self.model = os.getenv("GENERAL_AGENT_MODEL")
+        self.api_key = os.getenv("GENERAL_AGENT_API_KEY")
+        self.metadata = AgentMetadata(
+            "general-openai-compatible", "OpenAI-compatible tool adapter", "httpx",
+            self.model or "unconfigured", "1.0",
+            ("lookup", "lookup_backup", "format_answer", "search_notes", "fetch_page"),
+            {"adapter_kind": "openai-compatible", "real_model_call": self._real_transport},
+        )
+
+    def run(self, task: str, context: dict[str, Any]) -> AgentResult:
+        started = time.perf_counter()
+        calls: list[ToolCall] = []
+        steps: list[dict[str, Any]] = []
+        answer = ""
+        usage: int | None = None
+        observable = True
+        state_keys = set()
+        did_http = False
+        if not self.api_key or not self.base_url or not self.model:
+            return self._result(answer, calls, None, observable, state_keys, steps, started,
+                                "failed", "missing credentials: set GENERAL_AGENT_API_KEY, GENERAL_AGENT_BASE_URL, and GENERAL_AGENT_MODEL", False)
+        url = self.base_url.rstrip("/")
+        if not url.endswith("/chat/completions"):
+            url += "/chat/completions"
+        messages = [{"role": "user", "content": task}]
+        if context.get("context"):
+            messages[0]["content"] += "\nContext: " + json.dumps(context["context"], ensure_ascii=False)
+        declarations = [{"type": "function", "function": {"name": n, "description": "Local in-memory fixture tool", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "value": {"type": "string"}, "topic": {"type": "string"}, "url": {"type": "string"}}}}} for n in self.metadata.available_tools]
+        status, error = "completed", None
+        try:
+            for _ in range(self.max_rounds):
+                if self._real_transport:
+                    did_http = True
+                resp = self.transport(url, headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+                                      json_body={"model": self.model, "messages": messages, "tools": declarations}, timeout=self.timeout)
+                if getattr(resp, "status_code", 200) < 200 or getattr(resp, "status_code", 200) >= 300:
+                    raise RuntimeError(f"HTTP status {resp.status_code}")
+                payload = resp.json() if callable(getattr(resp, "json", None)) else resp
+                if not isinstance(payload, dict) or not isinstance(payload.get("choices"), list) or not payload["choices"]:
+                    raise ValueError("response missing non-empty choices")
+                if isinstance(payload.get("usage"), dict) and isinstance(payload["usage"].get("total_tokens"), int):
+                    usage = payload["usage"]["total_tokens"]
+                message = payload["choices"][0].get("message")
+                if not isinstance(message, dict): raise ValueError("choice missing message object")
+                messages.append({"role": "assistant", **message})
+                tcalls = message.get("tool_calls")
+                if tcalls is None:
+                    answer = message.get("content") or ""
+                    break
+                if not isinstance(tcalls, list): raise ValueError("tool_calls must be a list")
+                if not tcalls:
+                    answer = message.get("content") or ""
+                    break
+                for tc in tcalls:
+                    call_arguments_observable = True
+                    fn = tc.get("function") if isinstance(tc, dict) else None
+                    if not isinstance(fn, dict) or not isinstance(fn.get("name"), str):
+                        raise ValueError("tool_call missing function name")
+                    name = fn["name"]
+                    did_execute = False
+                    try:
+                        args = json.loads(fn.get("arguments", ""))
+                        if not isinstance(args, dict): raise ValueError("arguments must be an object")
+                    except Exception as exc:
+                        observable = False
+                        call_arguments_observable = False
+                        call = ToolCall(name, {}, success=False, status="failed", error=f"invalid tool arguments: {exc}")
+                    else:
+                        if name not in self.metadata.available_tools:
+                            call = ToolCall(name, args, success=False, status="failed", error="tool is not authorized")
+                        else:
+                            did_execute = True
+                            t0 = time.perf_counter()
+                            try:
+                                result = getattr(self.tools, name)(**args)
+                                call = ToolCall(name, args, result, True, "succeeded", duration_ms=round((time.perf_counter()-t0)*1000, 2))
+                            except Exception as exc:
+                                call = ToolCall(name, args, None, False, "failed", f"{type(exc).__name__}: {exc}", duration_ms=round((time.perf_counter()-t0)*1000, 2))
+                        call.started_at = datetime.now(timezone.utc).isoformat()
+                    calls.append(call)
+                    steps.append({"tool_name": name, "arguments": call.arguments if call_arguments_observable else None,
+                                  "tool_call_generated": True, "tool_executed": did_execute,
+                                  "tool_succeeded": call.status == "succeeded", "duration_ms": call.duration_ms, "status": call.status})
+                    messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": json.dumps({"status": call.status, "result": call.result, "error": call.error}, ensure_ascii=False, default=str)})
+            else:
+                raise RuntimeError("maximum tool-call rounds exceeded")
+            if not answer and messages[-1].get("role") == "tool":
+                raise ValueError("response ended after tool execution without final assistant answer")
+        except (httpx.TimeoutException, TimeoutError) as exc:
+            status, error = "timeout", f"timeout: {exc or 'request timed out'}"
+        except Exception as exc:
+            status, error = "failed", f"{type(exc).__name__}: {exc}"
+        return self._result(answer, calls, usage, observable, state_keys, steps, started, status, error, did_http)
+
+    def _result(self, answer, calls, usage, observable, state_keys, steps, started, status, error, did_http=False):
+        return AgentResult(answer=answer, final_state={}, tool_calls=calls, token_usage=usage,
+                           token_usage_detail=None, observable_state_keys=state_keys,
+                           arguments_observable=observable, execution_status=status, error=error,
+                           latency_ms=round((time.perf_counter()-started)*1000, 2),
+                           execution_steps=steps,
+                           metadata={"adapter_kind": "openai-compatible", "real_model_call": did_http})

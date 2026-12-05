@@ -81,7 +81,7 @@ $pytestTemp = ".tmp/pytest_p0_$([guid]::NewGuid().ToString('N'))"
 P1 在 P0 trace 上添加通用指标聚合、bad-case 自动分类与人工修正导出、失败恢复结构化观测、注入式 judge、Run ID/数据集指纹回归对照、可靠 pairwise。定义/公式/输入/适用性/代码/测试见 [`docs/GENERAL_P1_EVALUATION.md`](docs/GENERAL_P1_EVALUATION.md)。确定性规则是默认判定链；`llm_judge` 仅为可注入旁路。Rubric 预期的失败/超时注入不计入 Agent 错误率；约束满足率按独立答案约束逐项计算，无约束时为 N/A。Planning Error 与 State Error 仍只支持人工标注；**Safety Violation 现在可由「案例声明的 safety rubric 判定失败」自动产生**，没有声明 safety 的案例该指标为 N/A（N/A 不是通过）。回归门禁验证合格的 demo 不导出 bad case。可运行离线 demo：
 
 ```powershell
-.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_r4_demo.json
 .venv\Scripts\python.exe -m harness.general_demo --dataset datasets/general/tool_calling_edge_v1.jsonl --output reports/general_demo_edge.jsonl
 .venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fresh
 ```
@@ -237,3 +237,13 @@ docs/           分层门禁、通用 benchmark 数据结构、迁移架构与�
 ## 数据集
 
 `datasets/enterprise/v1.jsonl` 是 `pytest` 与 `harness` 的硬依赖，已纳入 git；`readonly_v1.jsonl` 由 `scripts/make_readonly_subset.py` 派生，不手工维护副本，避免与主集漂移。测试断言「数量下限 + 分类覆盖」而非具体条数，扩容数据集不会让测试变红。
+
+## Round 4 — General adapter observability (2026-12-05)
+
+The general runner now preserves adapter-reported token usage and detail, argument visibility, per-step execution records, adapter latency, and declared cost/adapter metadata. Runner-measured `duration_ms` remains separate. Missing measurements remain `null`; fixture runs do not imply model usage. The optional OpenAI-compatible adapter reads `GENERAL_AGENT_API_KEY`, `GENERAL_AGENT_BASE_URL`, and `GENERAL_AGENT_MODEL`, and restricts execution to the in-memory `LocalMockTools` allowlist. Injected transports support offline contract tests. No real model call was made in this round: Ollama was unreachable, SiliconFlow returned HTTP 401 without credentials, no model credentials were available in the shell, and the healthy local Enterprise Support service is a domain agent rather than a general tool-calling model.
+
+Currently sourced metrics include token usage when the adapter reports it, reported cost when adapter metadata provides it, runner latency, adapter latency, tool calls and outcomes, and argument observability. Cost, token usage, and argument-level metrics remain N/A/null when unavailable. State observability and LLM judge metrics remain N/A where the adapter or benchmark supplies no evidence. The 14 case rubrics were designed around scripted fixtures; real LLM wording and tool choices are likely to differ. A real run must separate benchmark-definition issues from model failures, and one run cannot establish general model quality. Fixture scores describe fixture plumbing only.
+
+Minimal future run: securely provide the three `GENERAL_AGENT_*` environment variables, then run `python -m harness.general_p1_demo --adapter openai --output reports/general_p1_openai_run.json`. Review the per-case traces and N/A metrics before interpreting scores. Never place credential values in reports or repository files.
+
+Round 4 implementation note: `real_model_call` is emitted per `AgentResult` based on whether the default HTTP transport was actually invoked. Missing credentials and injected fake transports produce `false`; the report flag is derived from rows.

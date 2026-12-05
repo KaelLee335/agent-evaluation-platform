@@ -44,3 +44,15 @@ Elo; LangChain/LangGraph compatibility; complex statistical experiments; 40-case
 Explanatory walkthroughs are deferred until the user explicitly requests them.
 `recovery_success_rate` stays limited to same-tool retries; do not silently widen it to
 cross-tool fallback — that changes an existing metric's meaning.
+
+## Round 4 update (2026-12-05)
+
+- Added an injectable OpenAI-compatible general adapter. Credentials are read only from `GENERAL_AGENT_API_KEY`, `GENERAL_AGENT_BASE_URL`, and `GENERAL_AGENT_MODEL`; its executable tool set is the local in-memory mock allowlist.
+- General result rows now preserve adapter usage, argument visibility, execution steps, cost/adapter declarations, and adapter latency. Runner-measured duration is distinct. Missing observations remain null/N/A.
+- `general_p1_demo` accepts `--adapter fixture|openai`, derives its real-call flag from row metadata, and defaults to the separate `reports/general_p1_r4_demo.json` artifact.
+- This round made no real model call. Ollama was unreachable, SiliconFlow returned 401 without credentials, and no general-agent credentials were available. Future minimum: securely set the three environment variables above and run `python -m harness.general_p1_demo --adapter openai --output reports/general_p1_openai_run.json`.
+- The 14 current rubrics target scripted fixtures. Real wording/tool routing may differ; distinguish benchmark-definition gaps from model failures. One run does not establish model quality; fixture outcomes are not model-quality evidence.
+
+## Next action
+
+With an authorized endpoint and credentials, run the optional OpenAI adapter on the 14-case core and edge sets, inspect each trace and N/A field, and review rubric mismatches before drawing any model-quality conclusion. No live run is authorized or possible in the current environment.

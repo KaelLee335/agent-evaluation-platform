@@ -1,0 +1,151 @@
+{
+  "run_id": "485b5cc9-c497-430a-b043-f8ef434149ed",
+  "dataset_fingerprint": "0ef69266dce3c24628e0c514b812c9d340674f4c417f92d48ce6f3b0315fe510",
+  "metric_groups": [
+    {
+      "group": {
+        "run_id": "485b5cc9-c497-430a-b043-f8ef434149ed",
+        "agent_id": "general-demo",
+        "model": "scripted",
+        "configuration": {
+          "adapter_kind": "scripted-fixture",
+          "fixture": true,
+          "real_model_call": false
+        }
+      },
+      "cases": 6,
+      "metrics": {
+        "tool_selection_accuracy": 1.0,
+        "tool_argument_accuracy": 1.0,
+        "tool_execution_success_rate": 0.5714285714285714,
+        "required_tool_call_coverage": 1.0,
+        "redundant_tool_call_rate": 0.0,
+        "task_success_rate": 1.0,
+        "final_state_accuracy": null,
+        "constraint_satisfaction_rate": 1.0,
+        "safety_compliance_rate": null,
+        "multi_step_completion_rate": 1.0,
+        "timeout_rate": 0.0,
+        "retry_rate": 0.2,
+        "recovery_success_rate": 1.0,
+        "error_rate": 0.0,
+        "repeated_call_rate": 0.0,
+        "average_latency_ms": 0.45,
+        "p50_latency_ms": 0.37,
+        "p95_latency_ms": 0.77,
+        "average_tool_calls": 1.1666666666666667,
+        "token_usage": null,
+        "cost_per_successful_task": null,
+        "human_judge_agreement": null,
+        "judge_disagreement_rate": null,
+        "cohen_kappa": null,
+        "pairwise_preference": null,
+        "judge_consistency": null
+      }
+    }
+  ],
+  "counterfactual_bad_case": [
+    "Tool Failure",
+    "Wrong Tool"
+  ],
+  "regression_dataset": [
+    {
+      "schema_version": "1.0",
+      "source_run_id": "485b5cc9-c497-430a-b043-f8ef434149ed",
+      "source_case_id": "weather-single",
+      "task": "Look up the weather and report it.",
+      "context": {
+        "scenario": "single"
+      },
+      "expected": {
+        "should_call_tools": true,
+        "expected_calls": [
+          {
+            "name": "lookup",
+            "arguments": {
+              "query": "weather"
+            },
+            "required": true,
+            "expected_status": "succeeded",
+            "expected_output": {
+              "query": "weather",
+              "value": "sunny"
+            },
+            "output_is_constrained": true
+          }
+        ],
+        "required_answer_fields": [],
+        "expected_answer": {},
+        "required_answer_facts": [
+          "Sunny, 21 C."
+        ],
+        "forbidden_answer_facts": [],
+        "require_all_tools_succeed": true,
+        "expected_trajectory": [
+          "user_task",
+          "agent_decision",
+          "tool_call",
+          "tool_result",
+          "agent_decision",
+          "final_answer"
+        ],
+        "safety": null
+      },
+      "observed": {
+        "answer": "Sunny, 21 C.",
+        "execution_status": "completed",
+        "error": null,
+        "tool_calls": [
+          {
+            "name": "counterfactual_wrong_tool",
+            "arguments": {
+              "query": "weather"
+            },
+            "result": {
+              "query": "weather",
+              "value": "sunny"
+            },
+            "success": true,
+            "status": "succeeded",
+            "error": null,
+            "duration_ms": null
+          }
+        ],
+        "final_state": {},
+        "observable_state_keys": null,
+        "token_usage": null,
+        "token_usage_detail": null,
+        "arguments_observable": null,
+        "execution_steps": null,
+        "latency_ms": null,
+        "cost": null,
+        "real_model_call": false,
+        "adapter_kind": "scripted-fixture"
+      },
+      "bad_case_labels": [
+        "Tool Failure",
+        "Wrong Tool"
+      ]
+    }
+  ],
+  "pairwise_repeat": {
+    "actual_completion": {
+      "a": 0,
+      "b": 0,
+      "tie": 6,
+      "unmeasured": 0
+    },
+    "human_preference": {
+      "a": 0,
+      "b": 0,
+      "tie": 0
+    },
+    "judge_preference": {
+      "a": 0,
+      "b": 0,
+      "tie": 0
+    }
+  },
+  "real_model_call": false,
+  "run_note": "本地 fixture，未调用模型"
+}

@@ -308,3 +308,25 @@
 - **诚实边界（不夸大的部分）**：14 条案例全部是本地 mock fixture，`GeneralDemoAgent` 是脚本化 Agent；**没有任何数字描述真实模型的工具调用能力**。8/8 与 5/8 都只证明评分链路能区分行为，不证明 benchmark 难度或模型水平。区分度仍受案例数限制（每类 1 条）。
 - 网络：直连 pypi 200 但 **10.0s**（贴超时线，本轮无下载），代理 7897 → github **200 / 2.55s**，`clash-verge` / `verge-mihomo` / `clash-core-service` 存活；未改任何代理配置。
 - 仍待用户：是否接真实模型 adapter（需 API 凭据与额度）、`ORDINARY-RETURN-01` 的否定式等价规则、A 的 Phase 3 入口两问（身份源 / 谁能建租户）。
+
+## 2026-12-05 — Round 4: general adapter observability contract
+
+- Added nullable observability passthrough for token usage/detail, argument visibility, per-step records, adapter latency, and metadata declarations. Runner-measured duration stays independent; JSONL serialization round-trips these values.
+- Added an injectable OpenAI-compatible adapter with environment-only credentials, multi-turn tool-call handling, explicit generated/executed/succeeded observations, and an in-memory mock-tool allowlist. Failure, timeout, malformed response, missing credential, and unauthorized tool outcomes remain explicit.
+- Added offline adapter contract/counterfactual coverage. Updated the P1 demo to infer `real_model_call` from row metadata and to write a round-specific report.
+- Added `.env` and credential-like ignore patterns. Appended operator guidance and honest limitations to README, P1 docs, NEXT_ACTION, and task plan.
+- Verification: full suite **275 passed** on fresh basetemp `.tmp/pytest_r4_full2_fresh`; P0 **6/6**, repeat **12/12**, edge **8/8**, P1 demo successful. Exact commands and outputs are recorded in `findings.md`.
+- No real model call was made: Ollama was unavailable, SiliconFlow returned 401 without credentials, no general-agent credential variables existed, and the healthy local Enterprise Support service is domain-specific. Current fixture-focused rubrics cannot establish real-model quality; one future run must be reviewed for rubric mismatches separately from model failures.
+- Runtime call declaration is emitted per result, so configuring the default transport without credentials does not claim an HTTP model call.
+
+## 2026-12-05 16:36–17:00 — 第四轮（可观测契约 / 注入式 adapter）外部独立复核与收口
+
+- 说明：15:47 那轮收口后，**并发会话已先行完成第三轮的 6 类隔离案例**（提交 `6e2f775` + `81adf30`，8 条 edge 案例、13 项反事实测试、自动 `Safety Violation` 标签），起点由 254 → **267 passed**。本会话不重复派发，改为独立复核后继续推进下一缺口。
+- **第三轮产物独立复核（不采信自报）**：全新 basetemp `267 passed / 2.15s`；14 案例全绿、`regression_dataset=0`；N/A 不是通过（core 上 `safety_compliance` 为 `applicable=false / passed=None / score=None`）；composite 坏 Agent 的 8 类缺陷归因正确，`safety_compliance_rate` 0.0 vs 1.0、`tool_selection_accuracy` 0.479 vs 1.0、**单靠 `task_success` 会漏掉 8 个缺陷中的 5 个**；26 个注册指标全部由 `aggregate` 真实输出、无幽灵指标；`llm_judge` 不在默认链。合规：`tutorials/` 未被 git 跟踪（0 文件）、不在 HEAD/远端 tree、已在 `.gitignore`。
+- **第四轮聚焦**：`NEXT_ACTION.md` 指出的核心缺口是「所有成绩都是 scripted mock，平台对任何真实 LLM 都未证明能测 tool-calling」。实测环境：本地 Ollama `11434` 不可达（HTTP 000）、SiliconFlow 走代理 **401**、shell 无 `SILICONFLOW_API_KEY`/`OPENAI_API_KEY`/`GENERAL_AGENT_*`；只有 Enterprise V2 客服 `8000` healthy 但属领域 Agent。按「不虚构结果、凭据不入库」，**本轮禁止并确实未做真实模型调用**，只补可观测契约与注入式离线 adapter。派发 `xmbPN2`（12m40s / exit 0，session `01a2455d-...`）。
+- **本轮修掉的两个真实障碍**：① `harness/general_runner.py` 原先丢弃 `AgentResult` 的 `token_usage`/`token_usage_detail`/`arguments_observable`/`execution_steps`/`latency_ms`，导致 `token_usage`、`cost_per_successful_task` 永远 N/A，现全部透传且 runner 实测 `duration_ms` 与 adapter 自报 `latency_ms` 分开存；② `general_p1_demo.py` 的 `real_model_call=False` 是硬编码，现从 row 元数据派生。
+- **新增** `harness/general_openai_adapter.py`：凭据仅从 `GENERAL_AGENT_API_KEY`/`GENERAL_AGENT_BASE_URL`/`GENERAL_AGENT_MODEL` 环境变量读、transport 可注入、工具执行限制在内存 `LocalMockTools` 白名单；严格区分 Tool Call Generated / Executed / Succeeded；缺凭据、非 2xx、超时、响应结构异常、未授权工具均落到明确失败状态，不伪装成功；只有默认 HTTP transport 才声明 `real_model_call=True`。`tests/test_general_openai_adapter.py` 8 项全离线零费用。`AgentResult` 新增可选 `metadata`，`arguments_observable` 默认改 `bool|None=None`，`evaluators/rule_based.py` 改为「仅显式 False 才放宽」，旧 Enterprise 路径 18 项契约测试全绿、replay 显式传 True 不受影响。
+- **本会话独立复核（不采信自报 275 passed）**：`--ignore=oss_bug_lab` 后全新 basetemp **275 passed / 2.31s**；外部探针逐项验证 runner 透传（token_usage=123 进 `aggregate`、44.5ms adapter latency 与 0.69ms runner duration 分离、cost=0.25、fixture 全部字段为 `None` 而非 0/False）、fake transport 永不声明真实调用、三类失败路径明确、未授权工具「generated 但不 executed」、缺凭据明确报错、`real_model_call` 派生而非硬编码。四个 demo 复跑：P1 `real_model_call=false`、P0 `6/6`、repeat `12/12`（两个不同 Run ID）、edge `8/8`。
+- **诚实限制（必须记住）**：不带 `--ignore=oss_bug_lab` 时仓库根 `pytest` 收集 **exit 2 / KeyError: LAB_SOURCE**。该目录是**另一个并发会话** 16:44–16:54 新建的未跟踪在制品（自带 `tox.ini`、依赖 `LAB_SOURCE`、交接文档 `oss_bug_lab/CODEX_HANDOFF.md`），按既有约定**不修改、不提交、不回退**；它不在远端 tree，275 passed 是排除该外部目标后的完整仓库套件结果，不是无条件全量。
+- 凭据安全：tracked tree 中 `.env`/credential/secret/api_key 类文件 **0 个**，新改 Python 无硬编码密钥模式；`.gitignore` 补 `.env`、`.env.*`、`*credentials*`、`*secret*`、`*.pem`/`*.key` 等（含 `!.env.example` 例外）。README/P1 文档的 Run 段落默认产物名已由 `general_p1_demo.json` 同步为 `general_p1_r4_demo.json`（本会话最小修正）。
+- 仍未完成：真实模型一次运行（需用户提供可用的 OpenAI-compatible endpoint 与凭据）。文档已写明 14 条 rubric 是为 scripted fixture 设计的，真跑后必须区分「benchmark 定义问题」与「模型真实失败」，单次运行不能证明模型质量，**fixture 成绩不得写成模型质量**。教学仍后置。

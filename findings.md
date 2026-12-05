@@ -222,3 +222,122 @@ exit_code=0
 254 passed in 1.90s
 exit_code=0
 ```
+
+## Round 4 verification evidence (2026-12-05)
+
+Offline preflight facts supplied for this round: `http://127.0.0.1:11434/api/tags` returned HTTP 000; `https://api.siliconflow.cn/v1/models` returned HTTP 401; the shell had no `SILICONFLOW_API_KEY`, `OPENAI_API_KEY`, or `GENERAL_AGENT_*` variables; `127.0.0.1:8000` was healthy but serves the domain-specific Enterprise Support agent. No request to a model endpoint was made. Adapter tests used injected fake transports only.
+
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_openai_adapter.py tests/test_general_p0.py tests/test_general_p1.py tests/test_general_p1_edge_cases.py -q -p no:cacheprovider --basetemp .tmp/pytest_r4_targeted_fresh
+.F..................................                                     [100%]
+=================================== FAILURES ===================================
+__________ test_multiround_appends_tool_message_before_next_request __________
+AssertionError: expected second-request tool message snapshot; fake retained a mutable list reference
+1 failed, 35 passed in 0.77s
+exit_code=1
+
+.venv\Scripts\python.exe -m pytest tests/test_general_openai_adapter.py tests/test_general_p0.py tests/test_general_p1.py tests/test_general_p1_edge_cases.py -q -p no:cacheprovider --basetemp .tmp/pytest_r4_targeted2_fresh
+....................................                                     [100%]
+36 passed in 0.77s
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_demo
+{"cases": 6, "passed_all_applicable": 6, "runs": ["4f230769-08e7-45f3-9646-2d6c85121e17"], "output": "reports/general_demo.jsonl"}
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_demo --repeat 2 --output reports/general_demo_r4_repeat.jsonl
+{"cases": 12, "passed_all_applicable": 12, "runs": ["4c5d721f-5138-4258-bc2f-8a2f78e44d19", "e2deaee2-086c-48a0-a9cd-3827399b509c"], "output": "reports/general_demo_r4_repeat.jsonl"}
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_demo --dataset datasets/general/tool_calling_edge_v1.jsonl --output reports/general_demo_edge_r4.jsonl
+{"cases": 8, "passed_all_applicable": 8, "runs": ["d52b3995-47d6-410f-bf0f-787ffa011aa4"], "output": "reports/general_demo_edge_r4.jsonl"}
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_p1_demo
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Tool Failure", "Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_r4_demo.json", "real_model_call": false, "run_note": "本地 fixture，未调用模型"}
+exit_code=0
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_r4_full_fresh
+1 failed, 274 passed in 2.54s
+Failure: tests/test_scorer_discrimination.py::test_wrong_tool_argument_is_caught; `arguments_observable=None` had relaxed a legacy deterministic check. Corrected legacy interpretation to relax only for explicit False.
+exit_code=1
+
+.venv\Scripts\python.exe -m pytest tests/test_scorer_discrimination.py::test_wrong_tool_argument_is_caught -q -p no:cacheprovider --basetemp .tmp/pytest_r4_isolated_fresh
+1 failed in 0.44s
+exit_code=1
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_r4_full2_fresh
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 78%]
+...........................................................              [100%]
+275 passed in 2.20s
+exit_code=0
+```
+
+These counts are fixture/test evidence, not real-model quality measurements. All model transport tests were offline and deterministic.
+
+## Round 4 final exact command/output record
+
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_openai_adapter.py -q -p no:cacheprovider --basetemp .tmp/pytest_r4_adapter_final_fresh
+........                                                                 [100%]
+8 passed in 0.97s
+exit_code=0
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --ignore=oss_bug_lab --basetemp .tmp/pytest_r4_final3_fresh
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 78%]
+...........................................................              [100%]
+275 passed in 2.95s
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_p1_demo
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Tool Failure", "Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_r4_demo.json", "real_model_call": false, "run_note": "本地 fixture，未调用模型"}
+exit_code=0
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_r4_final2_fresh
+==================================== ERRORS ====================================
+_____________________ ERROR collecting oss_bug_lab/tests ____________________
+oss_bug_lab\tests\conftest.py:6: in <module>
+    source = Path(os.environ['LAB_SOURCE']).resolve()
+KeyError: 'LAB_SOURCE'
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 1.25s
+exit_code=2
+```
+
+`oss_bug_lab/` is untracked work from another session and was not modified. Excluding that unrelated collection target yielded the complete repository suite result above.
+
+Final acceptance rerun after per-result HTTP declaration and demo adapter injection:
+
+```text
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --ignore=oss_bug_lab --basetemp .tmp/pytest_r4_accept_fresh
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 78%]
+...........................................................              [100%]
+275 passed in 4.00s
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_p1_demo
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Tool Failure", "Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_r4_demo.json", "real_model_call": false, "run_note": "本地 fixture，未调用模型"}
+exit_code=0
+```
+
+Last rerun after explicitly marking the scripted fixture `real_model_call=false`:
+
+```text
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --ignore=oss_bug_lab --basetemp .tmp/pytest_r4_final_accept_fresh
+........................................................................ [ 26%]
+........................................................................ [ 52%]
+........................................................................ [ 78%]
+...........................................................              [100%]
+275 passed in 2.31s
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_p1_demo
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Tool Failure", "Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_r4_demo.json", "real_model_call": false, "run_note": "本地 fixture，未调用模型"}
+exit_code=0
+```

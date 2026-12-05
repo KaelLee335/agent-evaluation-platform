@@ -65,3 +65,14 @@ Complete a runnable local general tool-calling benchmark and evaluation-priority
 - Full suite 254 -> **267 passed**. Edge demo **8/8**.
 - Not done: real tool-calling model adapter (the next action); `recovery_success_rate`
   still counts same-tool retries only.
+
+## Round 4 — Observable adapter contract (2026-12-05)
+
+1. Extend `AgentResult`/general runner serialization with nullable adapter observability while preserving measured runner duration. Complete: token usage/detail, argument visibility, execution steps, adapter latency, and cost/real-call/adapter-kind declarations are represented; JSONL round-trip is covered.
+2. Add an injectable OpenAI-compatible adapter using environment-only credentials and local allowlisted mock tools. Complete: multi-turn tool messages and explicit failure states are covered offline; no real model call is performed.
+3. Add offline counterfactual contract tests and preserve P0/P1/edge behavior. Complete: full suite verified at 275 passed using a fresh basetemp; demos verified 6/6, 12/12, and 8/8.
+4. Update credential ignores and operator documentation. Complete: `.env` and credential-like files ignored; docs state capability limits, unavailable metrics, no-call reason, and the minimal later run command.
+
+### Round 4 boundary
+
+The adapter supports OpenAI-compatible chat completions and only local mock tools. The 14 benchmark rubrics were authored for scripted fixtures; real model wording and tool routing may require benchmark review. No result from this round measures model quality. No real endpoint or credential was available, and the live path was not called.

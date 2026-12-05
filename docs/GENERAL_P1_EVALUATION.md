@@ -146,7 +146,7 @@ deferred until agent version and repeated-run policy are fully supplied.
 ## Run
 
 ```powershell
-.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_r4_demo.json
 .venv\Scripts\python.exe -m harness.general_demo --dataset datasets/general/tool_calling_edge_v1.jsonl --output reports/general_demo_edge.jsonl
 .venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fresh
 .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p1_full_fresh
@@ -155,3 +155,13 @@ deferred until agent version and repeated-run policy are fully supplied.
 The demo is deterministic fixture plumbing evidence, not Agent quality evidence. It
 includes a clearly labeled wrong-tool counterfactual solely to demonstrate bad-case
 export. LLM-as-a-Judge stub testing is injectable; no real model call is made.
+
+## Round 4 — Adapter observability and OpenAI-compatible transport
+
+`harness.general_runner` now carries through `token_usage`, `token_usage_detail`, `arguments_observable`, `execution_steps`, adapter `latency_ms`, and metadata declarations (`cost`, `real_model_call`, `adapter_kind`). The runner's measured `duration_ms` remains distinct. Missing values stay null, so `token_usage` remains N/A when absent. The optional `harness.general_openai_adapter.GeneralAgentAdapter` reads `GENERAL_AGENT_API_KEY`, `GENERAL_AGENT_BASE_URL`, and `GENERAL_AGENT_MODEL` from the environment and supports an injected transport for offline tests. The default transport uses `httpx`; only the default HTTP transport declares a real model call. Tool execution is limited to the in-memory `LocalMockTools` allowlist. Generated, executed, and succeeded tool calls are represented separately in per-step records. No external tool or system action is available through this adapter.
+
+When supplied, token usage and cost have sources in adapter usage and metadata. Runner duration, adapter latency, tool outcomes, and argument observability also have explicit sources. Missing cost/usage stays N/A; final-state visibility, judge agreement, and other unsupported observations remain N/A. The 14 current cases (6 core and 8 edge) use rubrics designed for scripted fixtures. Real model wording and tool choice can differ; after a live run, review benchmark-definition mismatch separately from model failure. A single run is not evidence of general model quality, and fixture scores must not be presented as model quality.
+
+No real model call was made this round. Ollama was unreachable at `127.0.0.1:11434`, SiliconFlow returned 401 without credentials, the shell had no general-agent credentials, and the healthy Enterprise Support service is domain-specific. For a later controlled run, securely set `GENERAL_AGENT_API_KEY`, `GENERAL_AGENT_BASE_URL`, and `GENERAL_AGENT_MODEL`, then run `python -m harness.general_p1_demo --adapter openai --output reports/general_p1_openai_run.json`. The adapter fails clearly when credentials or a valid response are missing.
+
+The adapter's `real_model_call` declaration is set per result after the default HTTP transport is actually invoked. Missing credentials and injected fake transports are marked false; aggregate report status is derived from the rows.

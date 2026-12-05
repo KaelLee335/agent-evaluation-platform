@@ -41,13 +41,14 @@ class AgentResult:
     # actually read, so unobserved keys are reported instead of scored as failures.
     observable_state_keys: set[str] | None = None
     # False means tool names are attributable but arguments are not (node-level traces).
-    arguments_observable: bool = True
+    arguments_observable: bool | None = None
     execution_status: str = "completed"
     error: str | None = None
     latency_ms: float | None = None
     trace_id: str | None = None
     execution_steps: list[dict[str, Any]] = field(default_factory=list)
     token_usage_detail: dict[str, int] | None = None
+    metadata: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         # A failed tool is still a completed Agent run unless the adapter reports otherwise.

@@ -40,7 +40,8 @@ class LocalMockTools:
 class GeneralDemoAgent:
     metadata = AgentMetadata("general-demo", "General Local Mock Demo", "python", "scripted", "1.0",
                              ("lookup", "lookup_backup", "format_answer", "search_notes", "fetch_page"),
-                             {"fixture": True})
+                             {"fixture": True, "real_model_call": False,
+                              "adapter_kind": "scripted-fixture"})
 
     def __init__(self): self.tools = LocalMockTools()
 

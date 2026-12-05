@@ -6,3 +6,16 @@ __pycache__/
 *.egg-info/
 reports/*.sqlite
 tutorials/
+.env
+.env.*
+!.env.example
+*credentials*
+*credential*
+*secret*
+*api_key*
+*apikey*
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets*
