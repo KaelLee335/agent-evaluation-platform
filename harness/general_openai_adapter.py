@@ -10,7 +10,22 @@ from typing import Any, Callable
 import httpx
 
 from harness.execution import AgentMetadata, AgentResult, ToolCall
-from harness.general_demo import LocalMockTools
+from harness.general_demo import LocalMockTools, MockTimeout
+
+
+def _failure_status(exc: BaseException) -> str:
+    """Record a tool exception as `timeout` when it is one, else `failed`.
+
+    Rubrics declare `expected_status: "timeout"` for the timeout fixtures. Recording the
+    harness's own MockTimeout as a generic failure made a model that retried exactly as the
+    case asked fail `tool_execution` and count against `error_rate` — the benchmark blaming
+    the model for the benchmark's own status label.
+    """
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException, MockTimeout)):
+        return "timeout"
+    if "Timeout" in type(exc).__name__:  # unknown timeout types from injected tools
+        return "timeout"
+    return "failed"
 
 
 def _http_transport(url: str, *, headers: dict, json_body: dict, timeout: float):
@@ -169,7 +184,15 @@ class GeneralAgentAdapter:
                                 result, did_execute, _ = self._execute(name, args)
                                 call = ToolCall(name, args, result, True, "succeeded", duration_ms=round((time.perf_counter()-t0)*1000, 2))
                             except Exception as exc:
-                                call = ToolCall(name, args, None, False, "failed", f"{type(exc).__name__}: {exc}", duration_ms=round((time.perf_counter()-t0)*1000, 2))
+                                # A timeout is not a generic failure: rubrics declare
+                                # `expected_status: "timeout"`, and recording it as "failed"
+                                # both fails the call and inflates error_rate for a model that
+                                # did exactly what the case asked. Classified by type/name so
+                                # the harness's MockTimeout and httpx's TimeoutException are
+                                # both recognised without importing the demo module here.
+                                call = ToolCall(name, args, None, False, _failure_status(exc),
+                                                f"{type(exc).__name__}: {exc}",
+                                                duration_ms=round((time.perf_counter()-t0)*1000, 2))
                         call.started_at = datetime.now(timezone.utc).isoformat()
                     calls.append(call)
                     steps.append({"tool_name": name, "arguments": call.arguments if call_arguments_observable else None,

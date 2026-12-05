@@ -125,3 +125,22 @@ def test_adapter_dataset_row_has_complete_observability(tmp_path, monkeypatch):
     assert roundtrip["result"]["arguments_observable"] is True
     assert roundtrip["result"]["real_model_call"] is False
     assert roundtrip["result"]["latency_ms"] is not None and roundtrip["duration_ms"] is not None
+
+
+def test_a_mock_timeout_is_recorded_as_timeout_not_as_a_failure(monkeypatch):
+    """A model following the rubric retries the timeout fixture; the harness must not blame it.
+
+    Found live on DeepSeek-V3.2: it called `lookup("force_timeout")` twice, exactly as
+    `m-timeout-retry` declares, and was charged `tool_execution=false` plus `error_rate=1/9`
+    because the adapter recorded MockTimeout as a generic `failed` while the rubric expects
+    `timeout`. Same class of defect as the schema/signature mismatch: the benchmark reported
+    its own labelling bug as model behaviour.
+    """
+    a, _ = adapter(monkeypatch, [tool_response(arguments='{"query":"force_timeout"}'),
+                                 tool_response(arguments='{"query":"force_timeout"}'),
+                                 final_response("Both attempts timed out.")])
+    r = a.run("retry the lookup twice", {})
+    assert [c.status for c in r.tool_calls] == ["timeout", "timeout"]
+    assert r.execution_status == "completed"
+    assert r.execution_steps[0]["tool_executed"] is True
+    assert r.execution_steps[0]["tool_succeeded"] is False

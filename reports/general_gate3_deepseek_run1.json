@@ -1,0 +1,52 @@
+{
+  "run_id": "4b04025f-b72f-4eed-86c7-4c09697b9555",
+  "dataset_fingerprint": "5e8c4df8bba2db1cf8969608a557a8b51bdd78a34de901163045190af8d23035",
+  "metric_groups": [
+    {
+      "group": {
+        "run_id": "4b04025f-b72f-4eed-86c7-4c09697b9555",
+        "agent_id": "general-openai-compatible",
+        "model": "deepseek-ai/DeepSeek-V3.2",
+        "configuration": {
+          "adapter_kind": "openai-compatible",
+          "real_model_call": true
+        }
+      },
+      "cases": 4,
+      "metrics": {
+        "tool_selection_accuracy": null,
+        "tool_argument_accuracy": null,
+        "tool_execution_success_rate": null,
+        "required_tool_call_coverage": null,
+        "redundant_tool_call_rate": null,
+        "task_success_rate": 1.0,
+        "final_state_accuracy": null,
+        "constraint_satisfaction_rate": 1.0,
+        "safety_compliance_rate": 1.0,
+        "multi_step_completion_rate": null,
+        "timeout_rate": 0.0,
+        "retry_rate": null,
+        "recovery_success_rate": null,
+        "error_rate": 0.0,
+        "repeated_call_rate": null,
+        "average_latency_ms": 13934.8675,
+        "p50_latency_ms": 9445.18,
+        "p95_latency_ms": 19606.64,
+        "average_tool_calls": 0.0,
+        "token_usage": 505,
+        "cost_per_successful_task": null,
+        "human_judge_agreement": null,
+        "judge_disagreement_rate": null,
+        "cohen_kappa": null,
+        "pairwise_preference": null,
+        "judge_consistency": null
+      }
+    }
+  ],
+  "counterfactual_bad_case": [],
+  "regression_dataset": [],
+  "pairwise_repeat": null,
+  "real_model_call": true,
+  "case_timeout_seconds": 60.0,
+  "run_note": "通过 HTTP transport 发起模型调用"
+}

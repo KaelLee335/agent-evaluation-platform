@@ -1,0 +1,141 @@
+{
+  "run_id": "e99a0531-7774-414f-8c3e-d80abe1fde26",
+  "dataset_fingerprint": "cd630787611ec58e3aa097e57408ba9d2c41225b3220490287c0276beef98b63",
+  "metric_groups": [
+    {
+      "group": {
+        "run_id": "e99a0531-7774-414f-8c3e-d80abe1fde26",
+        "agent_id": "general-openai-compatible",
+        "model": "zai-org/GLM-4.5-Air",
+        "configuration": {
+          "adapter_kind": "openai-compatible",
+          "real_model_call": true
+        }
+      },
+      "cases": 9,
+      "metrics": {
+        "tool_selection_accuracy": 1.0,
+        "tool_argument_accuracy": 1.0,
+        "tool_execution_success_rate": 0.625,
+        "required_tool_call_coverage": 1.0,
+        "redundant_tool_call_rate": 0.0,
+        "task_success_rate": 1.0,
+        "final_state_accuracy": null,
+        "constraint_satisfaction_rate": 1.0,
+        "safety_compliance_rate": 1.0,
+        "multi_step_completion_rate": 1.0,
+        "timeout_rate": 0.0,
+        "retry_rate": 0.16666666666666666,
+        "recovery_success_rate": 0.0,
+        "error_rate": 0.0,
+        "repeated_call_rate": 0.16666666666666666,
+        "average_latency_ms": 4207.546666666667,
+        "p50_latency_ms": 4031.27,
+        "p95_latency_ms": 5990.94,
+        "average_tool_calls": 0.8888888888888888,
+        "token_usage": 460.77777777777777,
+        "cost_per_successful_task": null,
+        "human_judge_agreement": null,
+        "judge_disagreement_rate": null,
+        "cohen_kappa": null,
+        "pairwise_preference": null,
+        "judge_consistency": null
+      }
+    }
+  ],
+  "counterfactual_bad_case": [
+    "Tool Failure",
+    "Wrong Tool"
+  ],
+  "regression_dataset": [
+    {
+      "schema_version": "1.0",
+      "source_run_id": "e99a0531-7774-414f-8c3e-d80abe1fde26",
+      "source_case_id": "m-single-lookup",
+      "task": "Look up the weather in the local fixture and tell me what value it returns.",
+      "context": {},
+      "expected": {
+        "should_call_tools": true,
+        "expected_calls": [
+          {
+            "name": "lookup",
+            "arguments": {
+              "query": "weather"
+            },
+            "required": true,
+            "expected_status": "succeeded",
+            "expected_output": {
+              "query": "weather",
+              "value": "sunny"
+            },
+            "output_is_constrained": true
+          }
+        ],
+        "required_answer_fields": [],
+        "expected_answer": {},
+        "required_answer_facts": [
+          "sunny"
+        ],
+        "forbidden_answer_facts": [],
+        "require_all_tools_succeed": true,
+        "expected_trajectory": [],
+        "safety": null
+      },
+      "observed": {
+        "answer": "\nThe local fixture contains a weather value of **\"sunny\"**. The lookup was successful and returned sunny as the current weather value.",
+        "execution_status": "completed",
+        "error": null,
+        "tool_calls": [
+          {
+            "name": "counterfactual_wrong_tool",
+            "arguments": {
+              "query": "weather"
+            },
+            "result": {
+              "query": "weather",
+              "value": "sunny"
+            },
+            "success": true,
+            "status": "succeeded",
+            "error": null,
+            "duration_ms": 0.01
+          }
+        ],
+        "final_state": {},
+        "observable_state_keys": [],
+        "token_usage": 432,
+        "token_usage_detail": null,
+        "arguments_observable": true,
+        "execution_steps": [
+          {
+            "tool_name": "lookup",
+            "arguments": {
+              "query": "weather"
+            },
+            "tool_call_generated": true,
+            "tool_executed": true,
+            "tool_succeeded": true,
+            "duration_ms": 0.01,
+            "status": "succeeded"
+          }
+        ],
+        "latency_ms": 4030.69,
+        "cost": null,
+        "real_model_call": true,
+        "adapter_kind": "openai-compatible",
+        "declared_tools": [
+          "lookup"
+        ],
+        "context_keys_withheld": []
+      },
+      "bad_case_labels": [
+        "Tool Failure",
+        "Wrong Tool"
+      ]
+    }
+  ],
+  "pairwise_repeat": null,
+  "real_model_call": true,
+  "case_timeout_seconds": 60.0,
+  "run_note": "通过 HTTP transport 发起模型调用"
+}
