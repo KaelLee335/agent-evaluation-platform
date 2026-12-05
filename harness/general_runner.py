@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+import hashlib
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +19,7 @@ def _now(): return datetime.now(timezone.utc).isoformat()
 
 
 def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
-                     run_id: str | None = None) -> dict:
+                     run_id: str | None = None, dataset_hash: str | None = None) -> dict:
     run_id = run_id or str(uuid.uuid4())
     trace_id = str(uuid.uuid4())
     meta = getattr(agent, "metadata", None)
@@ -76,11 +77,16 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
                          "success": c.success, "status": c.status,
                          "error": c.error, "duration_ms": c.duration_ms} for c in result.tool_calls]
     normalized = {"answer": result.answer, "execution_status": result.execution_status,
-                  "error": result.error or error, "tool_calls": normalized_calls}
+                  "error": result.error or error, "tool_calls": normalized_calls,
+                  "final_state": result.final_state,
+                  "observable_state_keys": sorted(result.observable_state_keys) if result.observable_state_keys is not None else None}
     return {"run_id": run_id, "trace_id": trace_id, "case_id": case.case_id,
+            "case": case.model_dump(mode="json"), "dataset_fingerprint": dataset_hash,
             "schema_version": case.schema_version, "agent_id": agent_id,
             "agent_name": meta.name if isinstance(meta, AgentMetadata) else agent_id,
             "agent_version": meta.version if isinstance(meta, AgentMetadata) else "unknown",
+            "model": meta.model if isinstance(meta, AgentMetadata) else None,
+            "configuration": meta.configuration if isinstance(meta, AgentMetadata) else None,
             "task": case.task, "result": normalized, "trace": trace,
             "duration_ms": duration,
             "evaluations": evaluate_general(case, normalized, trace)}
@@ -91,10 +97,13 @@ def run_general_dataset(agent, cases: list[GeneralCase], output: str | Path | No
                         repeats: int = 1) -> list[dict]:
     if repeats < 1: raise ValueError("repeats must be >= 1")
     rows = []
+    dataset_hash = hashlib.sha256("\n".join(
+        json.dumps(c.model_dump(mode="json"), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        for c in cases).encode("utf-8")).hexdigest()
     for _ in range(repeats):
         run_id = str(uuid.uuid4())
         with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-            futures = [pool.submit(run_general_case, agent, case, timeout_seconds, run_id)
+            futures = [pool.submit(run_general_case, agent, case, timeout_seconds, run_id, dataset_hash)
                        for case in cases]
             rows.extend(f.result() for f in futures)
     if output is not None:

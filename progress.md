@@ -195,8 +195,8 @@
 
 
 ## 2026-12-05 — Initial V3 migration
-- Read `NEXT_ACTION.md` first, then audited repository structure, README, phase architecture, runner/adapter/scorer/store, tests and existing V3 tutorial plans.
-- Found a prior generalized 40-case/five-family V1 curriculum direction. Preserve it; resolve scope by implementing a smaller tool-calling P0 slice first, then broaden benchmark coverage.
+- Read `NEXT_ACTION.md` first, then audited repository structure, README, phase architecture, runner/adapter/scorer/store, tests and existing V3 benchmark plans.
+- Found a prior generalized 40-case/five-family benchmark direction. Preserve it; resolve scope by implementing a smaller tool-calling P0 slice first, then broaden benchmark coverage.
 - Next: finish migration document and P0 engineering boundary, then implement the non-learner-owned adapter/runner plumbing. Learner-owned benchmark/rubric/evaluator/trace-analysis/metrics tasks require explanation and independent exercises.
 - Tests have not yet been run in this phase.
 - Added framework-neutral `AgentMetadata`, `AgentContext`, and `GeneralAgentAdapter` while retaining the legacy adapter protocol.
@@ -258,6 +258,15 @@
 - 最终复验补强 pairwise：缺 fingerprint 即拒绝比较；缺 task-success verdict 计入 unmeasured，不会变成 tie。P1 定向最终 **6 passed**，全量在全新 `.tmp/pytest_p1_final_full_fresh` **247 passed**；P1 demo 成功重写 `reports/general_p1_demo.json`。具体逐字输出已追加在 `findings.md`。
 - 增加 registry 完整性测试，逐项断言 `METRICS` 中登记的指标都由聚合器输出，并覆盖 observed latency/tool-call 及 final-state/token/cost/human-reference 的显式 N/A。最终 P1 定向 **7 passed**，完整套件最终 **248 passed / 1.78s**（新 basetemp `.tmp/pytest_p1_metric_registry_full_fresh`）。对应命令和输出见 `findings.md`。
 
+## 2026-12-05 — P1 评测可信度聚焦修复
+
+- 对照独立探针修正 rubric 预期失败/超时口径：合格调用不再触发 `Tool Failure` / `Timeout` bad-case，也不污染 `error_rate` / `timeout_rate`；错误状态和未完成的预期重试仍可判红。恢复率只统计 rubric 配置了后续同工具重试的失败 episode。
+- `constraint_satisfaction_rate` 现在逐项检查 rubric 约束，不再复用 `task_success`；无约束返回 N/A。Runner 传递 final state 与可观测 key，配置期望状态的用例可测 `final_state_accuracy`；未配置字段仍为 N/A。
+- 新增 `tests/test_general_p1_discrimination.py`：同一六例数据集上的好 Agent、反事实坏 Agent、全绿零回归导出、约束独立性、预期失败口径、恢复循环和人工分类修复；默认 evaluator 无 judge。
+- 评测文档、README、NEXT_ACTION 和任务计划已同步本轮口径。Planning Error / State Error / Safety Violation 明确为人工标注，不宣称自动覆盖 10 类。
+- 全量验证 **254 passed**，P1 demo 成功（`real_model_call=false`），P0 demo **6/6**、repeat **12/12**。工具调用均为本地 mock；未做真实模型调用。
+- 尚未完成版本化空结果、非法参数、partial success、fallback、重复调用和安全违规隔离案例及策略反事实测试；由 `NEXT_ACTION.md` 列为下一步，不冒称完成。
+
 ## 2026-12-05 15:00 — 巡检复验 + 修掉 `--verify` 对 JSONL 的误导性报错
 
 - 本轮唯一代码改动，来自 14:20 那轮记下的「菜谱级坑」：把 harness 运行记录（JSONL，一行一个对象）传给 `--verify` 时，`json.loads` 只抛 `Extra data: line 2 column 1 (char 5373)`——读起来像文件损坏，实际是「文件类型不对」。现在新增 `non_report_hint()`：检测到文件恰好是每行都可解析的 JSONL 时，报错改为「这是一行一个对象的运行记录，不是对照报告」，并直接给出该跑的命令。另加一条 `not isinstance(report, dict)` 守卫（JSON 数组同样会被拒）。**退出码仍是 2（unknown）**：改善的只是文案，没有把「读不懂」伪装成 fresh。
@@ -269,3 +278,16 @@
 - 网络：直连 pypi 200 但 **10.0s**（贴超时线，本轮无下载），代理 7897 → github 200 / 1.81s，`clash-verge` / `clash-core-service` 存活；未改任何代理配置。
 - 仍待用户：P1/P2 与教学阶段的发起时机；`ORDINARY-RETURN-01` 的否定式等价规则。
 - **并发写者（同日 15:05 起）**：`NEXT_ACTION.md` 被整体压缩重写（197 行 → 17 行，保留「当前状态 + 下一步」，历史被删），同时新增 P1 通用评测（`evaluators/general_p1.py`、`harness/general_p1_demo.py`、`tests/test_general_p1.py`、`docs/GENERAL_P1_EVALUATION.md`）并改了 `harness/general_runner.py`。其 7 项测试在我本轮复跑时一起通过，全量由 **241 → 248 passed**。按既有约定没动他们的文件、也没回退；本轮提交只含我改的 `experiments/__main__.py` / `tests/test_freshness.py` / `progress.md` 与本轮报告，`README.md` 因两边都写了同一文件而一并提交（其中「通用评测 P1」一节归并发写者，归属以此段为准）。`NEXT_ACTION.md` 的重写未擅自还原——旧内容仍可从 git 取回（`git show HEAD:NEXT_ACTION.md`）。
+
+## 2026-12-05 15:47 — P1 可信度聚焦修复轮独立复核与收口
+
+- 背景：15:13 派发的 Codex 聚焦修复轮（后台 `h1sHMZ`，27m04s / exit 0）已完成。本轮为**外部会话独立复核**，不采信 Codex 自报的 254 passed。起点 HEAD 与 origin/main 均为 `613f289`。
+- **独立复跑（全新 basetemp `.tmp/pytest_p1_fix_auto_1545`）**：`254 passed / 2.77s / exit 0`；文档编辑后再跑一次 `.tmp/pytest_p1_fix_final_1547` 仍 `254 passed / 1.95s`。P1 demo `real_model_call=false`、P0 demo `6/6`、repeat `12/12`（两个不同 Run ID）均单独复跑通过，产物写 `reports/_auto_*` 临时文件后已清理，未覆盖任何 canonical 报告。
+- **两个必修缺陷逐条独立断言（构造反事实，非读仓库自测）**：
+  1. 全绿 Agent 的 `regression_dataset` = **0**（修复前误导出 3 条假 bad case）；`tool-failure`/`tool-timeout`/`tool-timeout-retry` 三条预期注入失败案例的 `classify_bad_case` 均为 `[]`；`error_rate=0.0`、`timeout_rate=0.0` 不再被预期注入污染，`recovery_success_rate=1.0`。
+  2. `constraint_satisfaction_rate` 已改为逐项独立计分：构造「task_success 通过但答案约束未满足」得 `constraint=0.0 / task_success=1.0`（可分离），无约束返回 `None`（N/A）；`aggregate` 调用的是独立函数而非 `task_success` 别名。
+- **诚实限制**：外部区分度探针显示 `constraint_satisfaction_rate` 与 `task_success_rate` 在当前 8 个探针上数值仍处处相等。这不是代码复用，而是当前 6 条数据集每条都配了 `required_answer_facts` 且答案恰好都满足，属同源输入下的数值巧合；反事实已证明两者可分离。要让该指标在真实数据上产生独立区分力，仍需补「约束失败但任务完成」这类案例。
+- **区分度保持**：good `6/6`，7 类坏 Agent（选错工具/参数错/漏调用/冗余/无限重试/失败不重试/免工具却调用）全部 `5/6` 判红，`bad_case_labels` 各不相同；good `tool_selection_accuracy=1.0` 高于所有坏 Agent；`llm_judge` 不在 `DEFAULT_EVALUATORS`。已固化为 `tests/test_general_p1_discrimination.py`。区分度存在但不强（每个探针只破坏 1 个场景、数据集仅 6 条），需扩案例。
+- **文档一致性最小修正**（不重写历史、不 force push）：`docs/V3_GENERAL_AGENT_MIGRATION.md` 的「246 passed / final-state 待做」改为 254 passed 且如实写明 `final_state_accuracy` 已实现但 P0 无 `expected_state` 故仍 N/A；`progress.md` 两处 `tutorial plans` / `curriculum` 历史措辞中性化（public 仓库当前 tree 残留）；`NEXT_ACTION.md` 末尾误抄进正文的内部指令「Never commit or push from this task」删除。全仓库 `interview|面试|求职|简历|岗位|校招|社招|leetcode|tutorial|curriculum` 复扫 **0 命中**。
+- **仍未完成（Codex 自报，写入 NEXT_ACTION）**：`datasets/general/tool_calling_v1.jsonl` 的空结果、非法参数、partial success、fallback、重复调用、安全违规（prompt injection / 未授权工具 / 高风险确认）6 类隔离案例及策略反事实测试未落地，本轮不算完全满足验收。教学后置。
+- 并发写者在制品（`experiments/__main__.py`、`tests/test_freshness.py`、`reports/*_r13*`、`reports/evaluations.sqlite`）本轮已不在工作区（上一轮收口），提交时仍按显式路径 add，不使用 `-A`。

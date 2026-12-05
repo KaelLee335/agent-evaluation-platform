@@ -78,7 +78,7 @@ $pytestTemp = ".tmp/pytest_p0_$([guid]::NewGuid().ToString('N'))"
 
 ## 通用评测 P1（指标、诊断与 pairwise）
 
-P1 在 P0 trace 上添加通用指标聚合、bad-case 自动分类与人工修正导出、失败恢复结构化观测、注入式 judge、Run ID/数据集指纹回归对照、可靠 pairwise。定义/公式/输入/适用性/代码/测试见 [`docs/GENERAL_P1_EVALUATION.md`](docs/GENERAL_P1_EVALUATION.md)。可运行离线 demo：
+P1 在 P0 trace 上添加通用指标聚合、bad-case 自动分类与人工修正导出、失败恢复结构化观测、注入式 judge、Run ID/数据集指纹回归对照、可靠 pairwise。定义/公式/输入/适用性/代码/测试见 [`docs/GENERAL_P1_EVALUATION.md`](docs/GENERAL_P1_EVALUATION.md)。确定性规则是默认判定链；`llm_judge` 仅为可注入旁路。Rubric 预期的失败/超时注入不计入 Agent 错误率；约束满足率按独立答案约束逐项计算，无约束时为 N/A。Planning Error、State Error、Safety Violation 当前仅支持人工标注。回归门禁验证合格的 6-case demo 不导出 bad case。可运行离线 demo：
 
 ```powershell
 .venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json

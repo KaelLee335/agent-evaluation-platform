@@ -1,7 +1,7 @@
-# V3 General Agent P0 Execution Plan
+# V3 General Agent P0 / P1 Execution Plan
 
 ## Objective
-Complete a runnable local general tool-calling benchmark P0 while preserving the legacy Enterprise Support adapter, data, CLI, and scoring behavior. User direction dated 2026-12-05 explicitly moves the tutorial stage after implementation; all P0 core modules are implemented in this phase. P1/P2 are out of scope.
+Complete a runnable local general tool-calling benchmark and evaluation-priority P1 diagnostics while preserving legacy Enterprise Support behavior. Teaching remains deferred. P2 features outside the current request remain deferred.
 
 ## Phases
 1. **Restore and audit** — read migration/findings/plan/action/progress and existing runner/tests. Complete: legacy `TestCase` and runner remain in place; adapter compatibility path is preserved.
@@ -33,4 +33,15 @@ Complete a runnable local general tool-calling benchmark P0 while preserving the
 | Reused `.tmp/pytest_p0_final_full` basetemp triggered `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` at 50 entries; 30 setup errors were secondary fixture teardown/setup noise after guard exit | 1 | Reran full suite using never-before-used `.tmp/pytest_p0_accept_fresh`: **239 passed in 1.55s**. Do not reuse that basetemp. |
 
 ## Remaining actions
-1. P0 is complete and verified. On return, read `NEXT_ACTION.md`; expected next action is the teaching phase only after the user's separate request. Do not start P1/P2 automatically.
+1. Extend versioned cases for empty result, invalid arguments, partial success, fallback, repeated calls, and safety violation; add retry-policy and unable-to-complete assertions.
+2. Add explicit expected-state/constraint fields so state accuracy can be measured rather than N/A.
+3. Consider extending the current JSON report into an HTML/CLI dashboard.
+4. Keep Elo, external Agent API adapters, multi-framework compatibility, complex statistical experiments, 40-case expansion, and teaching deferred.
+
+## Round 2 — Evaluation trustworthiness (2026-12-05)
+
+- Fixed expected injected failure/timeout handling in bad-case classification and error/timeout rates; added a good-Agent zero-regression gate and counterfactual checks.
+- Replaced task-success aliasing with independent rubric answer-constraint counting; unconfigured constraints return N/A.
+- Implemented expected-state accuracy from context `expected_state` and normalized result final-state observability.
+- Documented Planning Error, State Error, and Safety Violation as manual-only labels; exercised `repair_classification`.
+- Verified current suite and demos. Still pending: versioned isolated dataset scenarios for empty result, invalid arguments, partial success, fallback, duplicate calls, and safety injection/authorization/confirmation, with dedicated counterfactual scoring tests.

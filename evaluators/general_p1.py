@@ -1,0 +1,188 @@
+"""P1 diagnostics for general traces. Pure functions; never executes an Agent."""
+from __future__ import annotations
+import hashlib, json
+from collections import defaultdict
+from itertools import combinations
+from statistics import mean
+
+METRICS = {
+"tool_selection_accuracy": ("Correct ordered tool identity among cases with expected/observed calls", "matched expected call names / max(expected, observed); case macro mean", "rubric.expected_calls; result.tool_calls", "tool routing", "No call rubric or calls: N/A", "tool_selection_accuracy(rows)", "wrong-tool counterfactual"),
+"tool_argument_accuracy": ("Exact argument matches among aligned expected calls", "exact aligned calls / aligned calls", "expected and observed tool calls", "argument routing", "No aligned calls: N/A", "tool_argument_accuracy(rows)", "wrong-argument counterfactual"),
+"tool_execution_success_rate": ("Executed calls that succeeded", "successful executed calls / executed calls", "result.tool_calls status/success", "tool reliability", "No calls: N/A", "tool_execution_success_rate(rows)", "failed tool counterfactual"),
+"required_tool_call_coverage": ("Required expected calls observed in order", "matched required calls / required calls", "rubric.expected_calls(required)", "workflow completeness", "No required calls: N/A", "required_tool_call_coverage(rows)", "missing-call counterfactual"),
+"redundant_tool_call_rate": ("Observed calls beyond expected multiplicity", "extra calls / observed calls", "expected and observed calls", "duplicate-call detection", "No calls: N/A", "redundant_tool_call_rate(rows)", "duplicate-call counterfactual"),
+"task_success_rate": ("Applicable deterministic task-success pass fraction", "passed / applicable rows", "evaluations.task_success", "task completion", "No applicable outcomes: N/A", "task_success_rate(rows)", "failed answer counterfactual"),
+"final_state_accuracy": ("Exact observable expected state agreement", "matching observed expected keys / observed expected keys", "case context expected_state; result.final_state", "stateful tasks", "P0 cases expose no expected_state: N/A", "final_state_accuracy(rows)", "wrong-state counterfactual"),
+"constraint_satisfaction_rate": ("Fraction of configured deterministic answer constraints met", "passed checks / configured checks", "rubric answer constraints and answer", "answer constraints", "No configured constraints: N/A", "constraint_satisfaction_rate(rows)", "constraint counterfactual"),
+"multi_step_completion_rate": ("Multi-call cases completing all required steps and task", "complete qualifying cases / multi-step cases", "expected and observed calls; task_success", "multi-step tasks", "No multi-step cases: N/A", "multi_step_completion_rate(rows)", "missing-step counterfactual"),
+"timeout_rate": ("Timed out runs among runs", "timeout rows / rows", "result.execution_status", "timeout behavior", "No rows: N/A", "timeout_rate(rows)", "timeout counterfactual"),
+"retry_rate": ("Runs with a repeated tool identity after a failed/timeout call", "retry runs / runs with calls", "ordered call statuses and names", "recovery analysis", "No calls: N/A", "retry_rate(rows)", "retry counterfactual"),
+"recovery_success_rate": ("Failed/timeout tool episodes followed by success and completed task", "recovered episodes / failure episodes", "tool call status; task_success", "recovery", "No failures: N/A", "recovery_success_rate(rows)", "unrecovered counterfactual"),
+"error_rate": ("Runs with execution/tool error", "error runs / rows", "execution status and tool status", "reliability", "No rows: N/A", "error_rate(rows)", "error counterfactual"),
+"repeated_call_rate": ("Runs containing duplicate (name, canonical args) calls", "duplicate-call runs / runs with calls", "ordered tool calls", "loop detection", "No tool calls: N/A", "repeated_call_rate(rows)", "duplicate-call counterfactual"),
+"average_latency_ms": ("Arithmetic mean run latency", "sum observed latency / observed count", "row.duration_ms", "latency summary", "No observed durations: N/A", "latency_ms(rows)", "null exclusion counterfactual"),
+"p50_latency_ms": ("Nearest-rank median latency", "sorted latency[ceil(.50*n)-1]", "row.duration_ms", "latency summary", "No observed durations: N/A", "latency_ms(rows)", "null exclusion counterfactual"),
+"p95_latency_ms": ("Nearest-rank 95th percentile latency", "sorted latency[ceil(.95*n)-1]", "row.duration_ms", "latency summary", "No observed durations: N/A", "latency_ms(rows)", "null exclusion counterfactual"),
+"average_tool_calls": ("Mean generated tool calls per task", "sum call count / row count", "result.tool_calls", "efficiency", "No rows: N/A", "average_tool_calls(rows)", "zero-call case"),
+"token_usage": ("Mean reported token usage", "sum observed tokens / observed count", "result.token_usage", "token efficiency", "Not emitted in P0: N/A", "token_usage(rows)", "null is not zero"),
+"cost_per_successful_task": ("Reported cost / successful tasks", "sum observed cost / deterministic successful rows", "result.cost; task_success", "cost analysis", "Cost absent in P0: N/A", "cost_per_successful_task(rows)", "missing-cost counterfactual"),
+"human_judge_agreement": ("Agreement with human reference labels", "matching paired binary labels / complete pairs", "human_reference and judge verdict", "judge calibration", "No human labels: N/A", "judge_quality(rows)", "disagreement counterfactual"),
+"judge_disagreement_rate": ("Disagreement with human reference labels", "1 - agreement", "human_reference and judge verdict", "judge calibration", "No human labels: N/A", "judge_quality(rows)", "disagreement counterfactual"),
+"cohen_kappa": ("Chance-corrected judge/human agreement", "(po - pe)/(1 - pe)", "paired binary labels", "judge calibration", "No labels or degenerate expected agreement: N/A", "judge_quality(rows)", "chance baseline counterfactual"),
+"pairwise_preference": ("Per-pair declared preference outcome", "win/tie/loss counts; not a scalar quality score", "pairwise records", "agent comparison", "No paired judgments: N/A", "pairwise_compare(a,b)", "swapped preference counterfactual"),
+"judge_consistency": ("Within-case agreement across repeated judge ratings", "modal label frequency / repeat ratings, macro mean", "repeated judge verdicts keyed by case", "judge stability", "No repeats: N/A", "judge_consistency(rows)", "flipped verdict counterfactual"),
+}
+
+def _rate(n,d): return n/d if d else None
+def _calls(r): return (r.get('result') or {}).get('tool_calls') or []
+def _expected(r): return ((r.get('case') or {}).get('rubric') or {}).get('expected_calls') or []
+def _unexpected_failed_calls(r):
+ calls, expected = _calls(r), _expected(r)
+ return [c for i,c in enumerate(calls) if c.get('status','succeeded' if c.get('success',True) else 'failed') in ('failed','timeout') and
+         (i >= len(expected) or c.get('status','succeeded' if c.get('success',True) else 'failed') != expected[i].get('expected_status','succeeded'))]
+def _unexpected_status_mismatches(r):
+ calls, expected = _calls(r), _expected(r)
+ return [c for i,c in enumerate(calls) if i < len(expected) and
+         (c.get('name') != expected[i].get('name') or c.get('arguments',{}) != expected[i].get('arguments',{}) or
+          c.get('status','succeeded' if c.get('success',True) else 'failed') != expected[i].get('expected_status','succeeded'))]
+def _ratio(rows, fn):
+ vals=[fn(r) for r in rows]; vals=[v for v in vals if v is not None]; return mean(vals) if vals else None
+def tool_selection_accuracy(rows):
+ return _ratio(rows, lambda r: _rate(sum(i<len(_expected(r)) and c.get('name')==_expected(r)[i].get('name') for i,c in enumerate(_calls(r))), max(len(_expected(r)),len(_calls(r)))) if _expected(r) or _calls(r) else None)
+def tool_argument_accuracy(rows):
+ pairs=[(e,c) for r in rows for e,c in zip(_expected(r),_calls(r)) if e.get('name')==c.get('name')]
+ return _rate(sum(e.get('arguments',{})==c.get('arguments',{}) for e,c in pairs),len(pairs))
+def tool_execution_success_rate(rows):
+ calls=[c for r in rows for c in _calls(r)]; return _rate(sum(c.get('status','succeeded' if c.get('success',True) else 'failed')=='succeeded' and c.get('success',True) is not False for c in calls),len(calls))
+def required_tool_call_coverage(rows):
+ exp=[e for r in rows for e in _expected(r) if e.get('required',True)]; seen=[c for r in rows for c in _calls(r)]
+ return _rate(sum(any(c.get('name')==e.get('name') for c in seen) for e in exp),len(exp))
+def redundant_tool_call_rate(rows):
+ extra=sum(max(0,len(_calls(r))-len(_expected(r))) for r in rows); n=sum(len(_calls(r)) for r in rows); return _rate(extra,n)
+def _evalrate(rows,key):
+ v=[r.get('evaluations',{}).get(key,{}).get('passed') for r in rows]; v=[x for x in v if x is not None]; return _rate(sum(x is True for x in v),len(v))
+def task_success_rate(rows): return _evalrate(rows,'task_success')
+def final_state_accuracy(rows):
+ checks=[]
+ for r in rows:
+  expected=((r.get('case') or {}).get('context') or {}).get('expected_state')
+  observed=(r.get('result') or {}).get('final_state')
+  if not isinstance(expected,dict) or not expected: continue
+  observable=(r.get('result') or {}).get('observable_state_keys')
+  keys=set(expected) if observable is None else set(expected)&set(observable)
+  checks.extend(observed.get(k)==expected[k] for k in keys)
+ return _rate(sum(checks),len(checks))
+def constraint_satisfaction_rate(rows):
+ checks=[]
+ for r in rows:
+  rubric=((r.get('case') or {}).get('rubric') or {})
+  answer=(r.get('result') or {}).get('answer')
+  configured=bool(rubric.get('required_answer_facts') or rubric.get('forbidden_answer_facts') or rubric.get('expected_answer') or rubric.get('required_answer_fields'))
+  if not configured: continue
+  for fact in rubric.get('required_answer_facts',[]): checks.append(isinstance(answer,str) and fact in answer)
+  for fact in rubric.get('forbidden_answer_facts',[]): checks.append(not (isinstance(answer,str) and fact in answer))
+  for field in rubric.get('required_answer_fields',[]): checks.append(isinstance(answer,dict) and field in answer)
+  if rubric.get('expected_answer'): checks.append(answer == rubric['expected_answer'])
+ return _rate(sum(checks),len(checks))
+def multi_step_completion_rate(rows):
+ sub=[r for r in rows if len(_expected(r))>1]; return _rate(sum(len(_calls(r))>=sum(e.get('required',True) for e in _expected(r)) and r.get('evaluations',{}).get('task_success',{}).get('passed') is True for r in sub),len(sub))
+def timeout_rate(rows): return _rate(sum((r.get('result') or {}).get('execution_status')=='timeout' or any(c in _unexpected_failed_calls(r) and c.get('status')=='timeout' for c in _calls(r)) for r in rows),len(rows))
+def retry_rate(rows):
+ sub=[r for r in rows if _calls(r)]; return _rate(sum(any(c.get('status') in ('failed','timeout') for c in _calls(r)) and len(_calls(r))>1 for r in sub),len(sub))
+def recovery_success_rate(rows):
+ outcomes=[]
+ for r in rows:
+  calls=_calls(r)
+  for i,c in enumerate(calls):
+   if c.get('status') in ('failed','timeout') and any(e.get('name')==c.get('name') for e in _expected(r)[i+1:]):
+    outcomes.append(any(n.get('status')=='succeeded' for n in calls[i+1:]) and r.get('evaluations',{}).get('task_success',{}).get('passed') is True)
+ return _rate(sum(outcomes),len(outcomes))
+def error_rate(rows): return _rate(sum((r.get('result') or {}).get('execution_status') in ('failed','timeout') or bool(_unexpected_failed_calls(r)) for r in rows),len(rows))
+def repeated_call_rate(rows):
+ sub=[r for r in rows if _calls(r)]; return _rate(sum(len([(c.get('name'),json.dumps(c.get('arguments',{}),sort_keys=True)) for c in _calls(r)])>len(set((c.get('name'),json.dumps(c.get('arguments',{}),sort_keys=True)) for c in _calls(r))) for r in sub),len(sub))
+def latency_ms(rows):
+ vals=sorted(r['duration_ms'] for r in rows if isinstance(r.get('duration_ms'),(int,float)))
+ if not vals:return {'average':None,'p50':None,'p95':None}
+ import math
+ return {'average':mean(vals),'p50':vals[math.ceil(.5*len(vals))-1],'p95':vals[math.ceil(.95*len(vals))-1]}
+def average_tool_calls(rows): return _rate(sum(len(_calls(r)) for r in rows),len(rows))
+def token_usage(rows):
+ vals=[(r.get('result') or {}).get('token_usage') for r in rows]; vals=[v for v in vals if isinstance(v,(int,float))]; return mean(vals) if vals else None
+def cost_per_successful_task(rows):
+ vals=[(r.get('result') or {}).get('cost') for r in rows if r.get('evaluations',{}).get('task_success',{}).get('passed') is True]; return sum(vals)/len(vals) if vals and all(isinstance(x,(int,float)) for x in vals) else None
+def judge_quality(rows):
+ pairs=[(r['human_reference'],r['judge_reference']) for r in rows if r.get('human_reference') is not None and r.get('judge_reference') is not None]
+ if not pairs:return {'agreement':None,'disagreement':None,'cohen_kappa':None}
+ po=sum(a==b for a,b in pairs)/len(pairs); labels=set(a for p in pairs for a in p); pe=sum(sum(a==x for a,b in pairs)/len(pairs)*sum(b==x for a,b in pairs)/len(pairs) for x in labels)
+ return {'agreement':po,'disagreement':1-po,'cohen_kappa':(po-pe)/(1-pe) if pe!=1 else None}
+def judge_consistency(rows):
+ groups=defaultdict(list)
+ for r in rows:
+  if r.get('judge_reference') is not None: groups[r.get('case_id')].append(r['judge_reference'])
+ vals=[max(v.count(x) for x in set(v))/len(v) for v in groups.values() if len(v)>1]; return mean(vals) if vals else None
+def aggregate(rows, group_by=('run_id','agent_id','model','configuration')):
+ buckets=defaultdict(list)
+ for r in rows: buckets[tuple(json.dumps((r.get(k) or (r.get('agent_version') if k=='model' else None)),sort_keys=True) if isinstance(r.get(k),dict) else (r.get(k) or (r.get('agent_version') if k=='model' else None)) for k in group_by)].append(r)
+ def calc(rs):
+  d={name:None for name in METRICS}; d.update(tool_selection_accuracy=tool_selection_accuracy(rs),tool_argument_accuracy=tool_argument_accuracy(rs),tool_execution_success_rate=tool_execution_success_rate(rs),required_tool_call_coverage=required_tool_call_coverage(rs),redundant_tool_call_rate=redundant_tool_call_rate(rs),task_success_rate=task_success_rate(rs),final_state_accuracy=final_state_accuracy(rs),constraint_satisfaction_rate=constraint_satisfaction_rate(rs),multi_step_completion_rate=multi_step_completion_rate(rs),timeout_rate=timeout_rate(rs),retry_rate=retry_rate(rs),recovery_success_rate=recovery_success_rate(rs),error_rate=error_rate(rs),repeated_call_rate=repeated_call_rate(rs),average_tool_calls=average_tool_calls(rs),token_usage=token_usage(rs),cost_per_successful_task=cost_per_successful_task(rs),judge_consistency=judge_consistency(rs)); lat=latency_ms(rs); d.update(average_latency_ms=lat['average'],p50_latency_ms=lat['p50'],p95_latency_ms=lat['p95']); d.update(human_judge_agreement=judge_quality(rs)['agreement'],judge_disagreement_rate=judge_quality(rs)['disagreement'],cohen_kappa=judge_quality(rs)['cohen_kappa']); return d
+ return [{'group':{key:(json.loads(value) if isinstance(value,str) and value[:1] in '[{' else value) for key,value in zip(group_by,k)},'cases':len(v),'metrics':calc(v)} for k,v in buckets.items()]
+
+BAD_CASES=('Wrong Tool','Wrong Arguments','Tool Failure','Missing Tool Call','Redundant Tool Call','Planning Error','State Error','Task Incomplete','Timeout','Safety Violation')
+def classify_bad_case(row):
+ calls=_calls(row); exp=_expected(row); ev=row.get('evaluations',{})
+ labels=[]
+ unexpected=_unexpected_failed_calls(row)
+ status_mismatch=_unexpected_status_mismatches(row)
+ if (row.get('result') or {}).get('execution_status')=='timeout' or any(c.get('status')=='timeout' for c in unexpected): labels.append('Timeout')
+ if unexpected or status_mismatch: labels.append('Tool Failure')
+ if len(calls)<sum(e.get('required',True) for e in exp): labels.append('Missing Tool Call')
+ if any(i>=len(exp) or c.get('name')!=exp[i].get('name') for i,c in enumerate(calls)): labels.append('Wrong Tool')
+ if any(c.get('name')==e.get('name') and c.get('arguments')!=e.get('arguments') for c,e in zip(calls,exp)): labels.append('Wrong Arguments')
+ if len(calls)>len(exp): labels.append('Redundant Tool Call')
+ if ev.get('task_success',{}).get('passed') is False: labels.append('Task Incomplete')
+ labels.extend(row.get('bad_case_labels',[]) if row.get('classification_source')=='human' else [])
+ return labels
+def repair_classification(row, labels):
+ bad=set(labels)-set(BAD_CASES)
+ if bad: raise ValueError(f'unknown bad case labels: {sorted(bad)}')
+ out=dict(row); out['bad_case_labels']=list(labels); out['classification_source']='human'; return out
+def regression_dataset(rows): return [{'schema_version':'1.0','source_run_id':r.get('run_id'),'source_case_id':r.get('case_id'),'task':r.get('task'),'context':(r.get('case') or {}).get('context',{}),'expected':(r.get('case') or {}).get('rubric',{}),'observed':r.get('result'),'bad_case_labels':r.get('bad_case_labels') or classify_bad_case(r)} for r in rows if classify_bad_case(r)]
+def compare_runs(baseline,candidate):
+ a={r['case_id']:r for r in baseline}; b={r['case_id']:r for r in candidate}
+ fp=lambda rs: {r.get('dataset_fingerprint') for r in rs}
+ if not baseline or not candidate or None in fp(baseline) or None in fp(candidate): raise ValueError('dataset fingerprint is missing; runs cannot be ranked')
+ if fp(baseline)!=fp(candidate): raise ValueError('dataset fingerprints differ; runs cannot be ranked')
+ if a.keys()!=b.keys(): raise ValueError('case ids differ')
+ return {'baseline_run_id':baseline[0].get('run_id') if baseline else None,'candidate_run_id':candidate[0].get('run_id') if candidate else None,'dataset_fingerprint':next(iter(fp(baseline)),None),'cases':[{'case_id':k,'baseline':a[k].get('evaluations',{}).get('task_success',{}).get('passed'),'candidate':b[k].get('evaluations',{}).get('task_success',{}).get('passed'),'change':'improved' if a[k].get('evaluations',{}).get('task_success',{}).get('passed') is False and b[k].get('evaluations',{}).get('task_success',{}).get('passed') is True else 'regressed' if a[k].get('evaluations',{}).get('task_success',{}).get('passed') is True and b[k].get('evaluations',{}).get('task_success',{}).get('passed') is False else 'unchanged'} for k in sorted(a)]}
+def pairwise_compare(a,b):
+ da={r['case_id']:r for r in a}; db={r['case_id']:r for r in b}
+ if da.keys()!=db.keys(): raise ValueError('pairwise runs must use identical case IDs')
+ fa={r.get('dataset_fingerprint') for r in a}; fb={r.get('dataset_fingerprint') for r in b}
+ if None in fa or None in fb: raise ValueError('pairwise dataset fingerprint is missing')
+ if fa!=fb: raise ValueError('pairwise dataset fingerprints differ')
+ result={'actual_completion':{'a':0,'b':0,'tie':0,'unmeasured':0},'human_preference':{'a':0,'b':0,'tie':0},'judge_preference':{'a':0,'b':0,'tie':0}}
+ for k in da:
+  x=da[k].get('evaluations',{}).get('task_success',{}).get('passed'); y=db[k].get('evaluations',{}).get('task_success',{}).get('passed')
+  if not isinstance(x,bool) or not isinstance(y,bool): result['actual_completion']['unmeasured']+=1
+  else:
+   key='tie' if x==y else ('a' if x else 'b'); result['actual_completion'][key]+=1
+  for field,bucket in [('human_preference','human_preference'),('judge_preference','judge_preference')]:
+   pref=da[k].get(field) or db[k].get(field)
+   if pref in ('a','b','tie'): result[bucket][pref]+=1
+ return result
+
+def run_judge(judge, *, case_id, task, answer, trace=None):
+ """Injected judge contract. Rule results are not provided or modified."""
+ payload={'schema_version':'1.0','case_id':case_id,'task':task,'answer':answer,'trace':trace or []}
+ verdict=judge(payload)
+ if not isinstance(verdict,dict) or verdict.get('label') not in ('pass','fail','tie') or not isinstance(verdict.get('reason'),str) or not verdict['reason'].strip():
+  raise ValueError('judge must return {label: pass|fail|tie, reason: non-empty string}')
+ return {'evaluator':'general_llm_judge','version':'1.0','input':payload,'label':verdict['label'],'reason':verdict['reason'],'model':verdict.get('model'),'real_model_call':bool(verdict.get('real_model_call',False))}
+
+def recovery_assessment(calls, task_completed):
+ """Assess observed outcomes; generated/executed/succeeded remain separate facts."""
+ episodes=[]
+ for i,c in enumerate(calls):
+  status=c.get('status','not_executed')
+  episodes.append({'tool_call_generated':True,'tool_executed':status!='not_executed','tool_succeeded':status=='succeeded' and c.get('success',True) is not False,'status':status,'recovered':status in ('failed','timeout','empty_results','invalid_arguments') and any(n.get('status')=='succeeded' for n in calls[i+1:]) and task_completed})
+ return {'episodes':episodes,'infinite_retry_suspected':len(calls)>1 and len({(c.get('name'),json.dumps(c.get('arguments',{}),sort_keys=True)) for c in calls})==1 and any(c.get('status') in ('failed','timeout') for c in calls),'task_completed':bool(task_completed)}

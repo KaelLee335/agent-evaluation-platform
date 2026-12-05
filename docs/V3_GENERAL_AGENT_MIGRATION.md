@@ -135,3 +135,21 @@ flowchart LR
 - Commands: `python -m harness.general_demo`; `.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p0_full`.
 
 P1/P2 remain intentionally out of scope for this delivery.
+
+## P1 evaluation continuation (2026-12-05)
+
+The user's continuation request starts P1 implementation and supersedes the preceding
+historical deferral. `evaluators/general_p1.py` adds grouped metrics, diagnostic
+classification, human label correction/export, recovery outcome structure, an injected
+judge contract, fingerprint-bound regression comparison, and matched pairwise comparison.
+`harness/general_runner.py` adds canonical general-dataset fingerprints and case/model/
+configuration provenance without changing Enterprise Support execution. See
+[`GENERAL_P1_EVALUATION.md`](GENERAL_P1_EVALUATION.md) for every requested metric's
+definition, calculation, source data, applicability, code, and test.
+
+After the P1 trustworthiness round the full suite is 254 passed (fresh basetemp).
+`final_state_accuracy` is implemented from observable expected-state keys but stays N/A
+until cases declare `expected_state`. The six-case JSON demo demonstrates aggregation,
+counterfactual bad-case export, and pairwise wiring. It is fixture evidence only; no real
+model call was made. Remaining diagnostic depth (isolated empty-result, invalid-argument,
+partial-success, fallback, duplicate-call and safety cases) is listed in `NEXT_ACTION.md`.

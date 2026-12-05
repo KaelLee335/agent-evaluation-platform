@@ -79,3 +79,146 @@ An intermediate re-run reused `.tmp/pytest_p0_final_full` (50 entries) and trigg
 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`, producing 30 secondary setup errors
 after the guard exited. This was environmental noise. The final full run used the fresh
 `.tmp/pytest_p0_accept_fresh` path and passed.
+
+## General Agent Evaluation P1 — actual commands and outputs (2026-12-05)
+
+Development failures before final verification (kept for audit):
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_target_fresh
+E   SyntaxError: unmatched ')'
+1 error in 0.60s
+
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_target2_fresh
+2 failed, 3 passed in 0.44s
+```
+The first was a syntax error in recovery aggregation; the second exposed unhashable dict group keys and an incorrect test case ID. After fixes, a counterfactual expectation was corrected to test wrong tool and wrong arguments separately.
+
+Final P1 targeted tests:
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_target4_fresh
+.....                                                                    [100%]
+5 passed in 0.26s
+exit_code=0
+```
+
+Full suite:
+```text
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p1_full_fresh
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+........................................................................ [ 87%]
+..............................                                           [100%]
+246 passed in 1.82s
+exit_code=0
+```
+
+P1 demo:
+```text
+.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_demo.json", "real_model_call": false}
+exit_code=0
+```
+The generated artifact has aggregate output, a deliberately corrupted wrong-tool row classified/exported as a bad case, pairwise repeat, dataset fingerprint, and explicit `real_model_call: false`. It is scripted fixture evidence only.
+
+P0 acceptance checks after P1 changes:
+```text
+.venv\Scripts\python.exe -m harness.general_demo --output reports/general_p1_p0_demo.json
+{"cases": 6, "passed_all_applicable": 6, "runs": ["f43519e0-b8e9-4b8a-ad8a-72cb9ca5d8c5"], "output": "reports/general_p1_p0_demo.json"}
+
+.venv\Scripts\python.exe -m harness.general_demo --repeat 2 --output reports/general_p1_p0_repeat.jsonl
+{"cases": 12, "passed_all_applicable": 12, "runs": ["56d83f04-3833-4c6c-a51d-0134653af7b4", "e9e41a69-1718-4911-bb9d-e84f8b3b9f46"], "output": "reports/general_p1_p0_repeat.jsonl"}
+exit_code=0
+```
+
+Final refinement and verification after making unknown pairwise completion explicit (unmeasured is not tie) and refusing missing fingerprints:
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_final_target_fresh
+......                                                                   [100%]
+6 passed in 0.25s
+exit_code=0
+
+.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_demo.json", "real_model_call": false}
+exit_code=0
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p1_final_full_fresh
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+........................................................................ [ 87%]
+...............................                                          [100%]
+247 passed in 1.92s
+exit_code=0
+```
+
+Metric-registry coverage check and final full suite:
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_metric_registry_fresh
+.......                                                                  [100%]
+7 passed in 0.26s
+exit_code=0
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p1_metric_registry_full_fresh
+........................................................................ [ 29%]
+........................................................................ [ 58%]
+........................................................................ [ 87%]
+................................                                         [100%]
+248 passed in 1.78s
+exit_code=0
+```
+The registry test asserts every registered metric is emitted by aggregation and confirms observed latency/tool-call fields plus explicit N/A for final state, token/cost, and human-reference metrics.
+
+## 2026-12-05 — P1 trustworthiness round 2
+
+Targeted verification first exposed three assertion failures in the new regression test while recovery and counterfactual definitions were refined:
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py tests/test_general_p1_discrimination.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fix_target_fresh
+........FF.F.                                                            [100%]
+3 failed, 10 passed in 0.53s
+exit_code=1
+```
+After correcting expected-retry episode scope and the distinction between execution failure and tool-selection metrics:
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py tests/test_general_p1_discrimination.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fix_target2_fresh
+.............                                                            [100%]
+13 passed in 0.34s
+exit_code=0
+```
+Full suite, fresh basetemp:
+```text
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p1_round2_full_fresh
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+........................................................................ [ 85%]
+......................................                                   [100%]
+254 passed in 1.89s
+exit_code=0
+```
+Demo commands and literal output:
+```text
+.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+{"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_demo.json", "real_model_call": false}
+
+.venv\Scripts\python.exe -m harness.general_demo --output reports/general_p1_p0_demo.json
+{"cases": 6, "passed_all_applicable": 6, "runs": ["c9f17475-f571-4e65-9e9a-e61672768d53"], "output": "reports/general_p1_p0_demo.json"}
+
+.venv\Scripts\python.exe -m harness.general_demo --repeat 2 --output reports/general_p1_p0_repeat.jsonl
+{"cases": 12, "passed_all_applicable": 12, "runs": ["180012d1-314f-4d11-a86e-78ae917262bf", "77b01fcc-2ecb-49a6-9808-d8d2b86b0692"], "output": "reports/general_p1_p0_repeat.jsonl"}
+exit_code=0
+```
+No real model call was made. The requested additional isolated benchmark cases (empty result, invalid arguments, partial success, fallback, duplicate calls, and tool-result/authorization/confirmation safety) remain pending; see `NEXT_ACTION.md`.
+
+Final re-verification after tightening expected failure matching to include tool name and arguments:
+```text
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py tests/test_general_p1_discrimination.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fix_finaltarget_fresh
+.............                                                            [100%]
+13 passed in 0.34s
+exit_code=0
+
+.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p1_round2_final_full_fresh
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+........................................................................ [ 85%]
+......................................                                   [100%]
+254 passed in 1.90s
+exit_code=0
+```
