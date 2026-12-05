@@ -35,6 +35,29 @@ def resolve_dataset(explicit: str | None, report: dict) -> str:
     return DEFAULT_DATASET
 
 
+def non_report_hint(text: str) -> str:
+    """Explain a JSONL run record passed where a comparison report is expected.
+
+    ``json.loads`` reports this as "Extra data: line 2 column 1", which reads like file
+    corruption. A harness run record is one JSON object per line and is perfectly valid,
+    just not what ``--verify`` can check; naming the mistake saves a debugging detour.
+    """
+    lines = [line for line in text.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return ""
+    try:
+        for line in lines:
+            json.loads(line)
+    except ValueError:
+        return ""
+    return (
+        " - this file holds one JSON object per line (a harness run record), not an "
+        "experiments comparison report (a single JSON object). --verify only checks "
+        "reports written by `python -m experiments`; compare two runs first with "
+        "`python -m experiments <baseline.jsonl> <candidate.jsonl> --output <report.json>`."
+    )
+
+
 def verify(report_path: Path, dataset: str | None) -> int:
     """Re-check an existing report against the dataset currently on disk.
 
@@ -43,9 +66,21 @@ def verify(report_path: Path, dataset: str | None) -> int:
     "re-run the comparison", the other means "this report cannot be checked".
     """
     try:
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        text = report_path.read_text(encoding="utf-8")
+    except OSError as exc:
         print(f"cannot read {report_path}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        report = json.loads(text)
+    except ValueError as exc:
+        print(f"cannot read {report_path}: {exc}{non_report_hint(text)}", file=sys.stderr)
+        return 2
+    if not isinstance(report, dict):
+        print(
+            f"cannot read {report_path}: expected a JSON object (a comparison report), "
+            f"got {type(report).__name__}",
+            file=sys.stderr,
+        )
         return 2
     verdict = assess(report, resolve_dataset(dataset, report))
     print(json.dumps({"report": str(report_path), **verdict}, ensure_ascii=False, indent=2))

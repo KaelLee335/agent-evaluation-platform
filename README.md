@@ -76,6 +76,17 @@ $pytestTemp = ".tmp/pytest_p0_$([guid]::NewGuid().ToString('N'))"
 .venv\Scripts\python.exe -m pytest tests/test_general_p0.py -q -p no:cacheprovider --basetemp $pytestTemp
 ```
 
+## 通用评测 P1（指标、诊断与 pairwise）
+
+P1 在 P0 trace 上添加通用指标聚合、bad-case 自动分类与人工修正导出、失败恢复结构化观测、注入式 judge、Run ID/数据集指纹回归对照、可靠 pairwise。定义/公式/输入/适用性/代码/测试见 [`docs/GENERAL_P1_EVALUATION.md`](docs/GENERAL_P1_EVALUATION.md)。可运行离线 demo：
+
+```powershell
+.venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+.venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fresh
+```
+
+指标按 Run ID、Agent、Model、configuration 聚合。P0 没有 token/cost、预期 final state 或人工参考标签，这些输出为 N/A；未测 duration 继续为 null。规则 evaluator 负责可确定的工具、参数、状态与约束判定；judge 仅用于语义质量补充，须提供理由且不改规则结果。pairwise 的任务完成、人工偏好、judge 偏好分别统计，无 Elo。当前恢复注入仅覆盖脚本化 timeout、tool error、retry；空结果、非法参数、partial success、fallback 的合理性尚未测量。Demo 是 fixture plumbing 验证，不是模型表现；未做真实模型调用。
+
 单条调试可在 Python 中调用 `load_general_jsonl(...)[0]` 后传给
 `harness.general_runner.run_general_case(agent, case)`；批量执行用
 `run_general_dataset(agent, cases, output, concurrency=..., repeats=...)`。
@@ -153,6 +164,8 @@ docs/           分层门禁、通用 benchmark 数据结构、迁移架构与�
 
 **2026-12-05 14:20 巡检复验**（V3 P0 落地后首次按本 README 顺序全跑）：`pytest -q` **239 passed / 2.17s**；`python -m harness` 18/18、trace/replay 18/18、类别覆盖 normal 3 / boundary 7 / multi_turn 3 / exception 4 / permission 1、状态证据覆盖 min/mean 1.00、数据集指纹 `2bbe211fa33f…`；`python -m experiments` 用同一次运行自比对，delta **0.0pp**、`comparison_kind=repeat`、`dataset_consistency.consistent=true`、`freshness=fresh`、四维均 1.0、p50 0.27 / p95 0.38 ms。通用 P0 一并复跑：`python -m harness.general_demo` **6/6**，`--repeat 2` **12/12**（两个不同 Run ID，每条独立 Trace ID）。产物写独立文件（`reports/demo_run_r12.jsonl` / `regression_deterministic_r12.json` / `general_demo_r12.jsonl` / `general_demo_r12_repeat.jsonl`），`regression.json` 与 `regression_deterministic.json` 均未被覆盖；`--verify` 对 `regression.json`、`regression_deterministic.json`、本轮 deterministic 报告三份均返回 **fresh（exit 0）**。
 
+**2026-12-05 15:00 巡检复验**（本轮唯一代码改动是 `--verify` 的报错可读性）：`pytest -q` **241 passed / 1.71s**（较 239 新增 2 项；并入并行进行的 P1 测试后全量为 **248 passed**）；`python -m harness` 18/18、trace/replay 18/18、类别覆盖 normal 3 / boundary 7 / multi_turn 3 / exception 4 / permission 1、状态证据覆盖 min/mean 1.00、数据集指纹 `2bbe211fa33f…`；`python -m experiments` 自比对 delta **0.0pp**、`comparison_kind=repeat`、`dataset_consistency.consistent=true`、`freshness=fresh`。产物写独立文件（`reports/demo_run_r13.jsonl` / `regression_deterministic_r13.json`），`regression.json` 与 `regression_deterministic.json` 未被覆盖；`--verify` 对三份报告均 **fresh（exit 0）**。**修掉的一处坑**：把 harness 运行记录（JSONL）传给 `--verify` 时，原来只打印 `Extra data: line 2 column 1`，读起来像文件损坏；现在会指出「这是一行一个对象的运行记录，不是对照报告」，并给出该跑的命令。退出码仍是 2（unknown），没有把「读不懂」伪装成 fresh。
+
 **真实服务，6 条只读案例**（`Qwen/Qwen2.5-7B-Instruct`，7 轮对话）：
 
 | 指标 | 首轮 | 修复 V2 路由后 | 补齐资格可观测性后 | 补齐权限与澄清可观测后 | 补齐签收冲突披露后 |
@@ -212,6 +225,7 @@ docs/           分层门禁、通用 benchmark 数据结构、迁移架构与�
 - 状态可观测覆盖率：当前全量 18 条 **18 条**都有可评状态（均值 1.00）。仍未观测的是成本（真实运行 `token_usage` 未聚合）与工具参数（HTTP 契约不暴露，标为 `arguments_observable=false`）。
 - 逐字匹配对否定式改写敏感：`不影响再次销售` 与 `未被使用或影响再次销售` 语义相同却判失败。这是当前唯一的措辞型红案例，也是这类评分器已知的边界；放宽需要一条单独评审的等价规则，不在通过率驱动下改。
 - judge 已跑通但只是「第二意见」：不参与 `task_success`，其一致率是关于 judge 自身的证据。是否把 `actionability` 单列为运行级指标，尚未决定。
+- `--verify` 只接受 `python -m experiments` 产出的对照报告（单个 JSON 对象）。传 JSONL 运行记录会以 exit 2 判 unknown 并说明原因，不会去猜；两种文件的语义本来就不同。
 - 成本指标未度量（mock 的 `token_usage` 为 `null`）。
 - 通用 P0 的 trace 里，`user_task`（0.0）与 `final_answer`（整个案例时长）有实测 `duration_ms`，而 `agent_decision` 与 mock 工具的 `tool_call` 步骤是 `null`：scripted demo 不产生决策/单次调用耗时。**`null` 表示未测量，不等于 0**，与全套「未测量 ≠ 失败」口径一致。接真实 agent 时应由 adapter 填 `ToolCall.duration_ms`，不要用案例总时长回填单步。
 

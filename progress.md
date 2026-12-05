@@ -245,3 +245,27 @@
 - 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200、B `/skills` 8；A **399 passed**、B **58 passed**、C **239 passed**。**分支状态需要人看**：14:28 另一会话在本地建了孤儿提交 `925a6e2`（`feat(v3): general tool-calling agent evaluation platform (public snapshot)`，同时删掉 progress 里若干教程段落）并把 `clean_public` 重命名为 `main`，于是本地 `main` 与本轮之前的真历史（`origin/main` 仍停在 `72e6074`）分叉；本轮记录追加在该快照之上。未擅自把 `main` 指回 `origin/main`、未 force-push、未改写任何共享历史；本轮工作在 `docs/inspection-2026-12-05` 也有一个分支指针（同一提交）。这条快照树上全量测试同样 **239 passed**，即树本身可用。
 - 网络：直连 pypi 10s 超时、代理 7897 → github 200/0.797s，`clash-verge`/`verge-mihomo` 存活；未改任何代理配置。
 - 仍待用户：P1/P2 与教学阶段的发起时机；`ORDINARY-RETURN-01` 的否定式等价规则。
+
+## 2026-12-05 15:00 onward — General Agent Evaluation P1
+
+- 按用户明确的「继续任务，评测优先」启动 P1，教学继续后置；未触碰 A/B 项目，未执行 git add/commit/push。先读取迁移方案、README、执行计划、证据记录、general schema/evaluator/runner/demo/P0 tests，以及 experiments freshness/regression 与既有 judge/report 线索。
+- 新增 `evaluators/general_p1.py`：Run ID / Agent / Model / configuration 分组的指标聚合；分类及人工修正 bad case、回归数据集导出；恢复状态（generated/executed/succeeded）；标准化 judge 注入输入输出；严格按 Run ID、case IDs 和 dataset fingerprint 约束回归与 pairwise。
+- `harness/general_runner.py` 新增通用 case 原文、规范化 SHA-256、model/config provenance。配置字典可 JSON 编码分组；缺失观测保持 N/A/null。旧 Enterprise adapter 和 evaluator 未改。
+- 新增 `docs/GENERAL_P1_EVALUATION.md`，逐项给出 25 个指标/输出的定义、公式、输入、适用与不适用场景、计算代码与测试；明确 P0 final-state/token/cost/human-reference 缺数据为 N/A。约束满足率目前使用有 rubric 时的 composite task-success verdict，尚非逐条约束计数；留待显式约束观测字段完善。
+- 新增 `tests/test_general_p1.py`（5 项，含错工具/错参数、N/A、无效 judge、跨指纹拒绝等反事实），以及 `harness.general_p1_demo` 和 `reports/general_p1_demo.json`。Demo 产物含 6-case 分组聚合、错误工具 counterfactual 分类与数据集导出、pairwise repeat；这是 scripted fixture plumbing，非 Agent 性能证据。真实模型调用：未做。
+- 验证：P1 定向 **5 passed**；全量 **246 passed**；P0 demo 单轮 **6/6**、repeat **12/12** 且 Run ID 不同。所有 pytest 使用新 basetemp。逐字命令和终端输出见 `findings.md`。
+- P1 深度未完整：general schema/demo 尚无空结果、非法参数、partial success、fallback、反复调用和安全违规的版本化案例；没有可判 final-state accuracy 的 expected_state 契约，因此 N/A；恢复语义是否「合理重试」尚未建 policy rubric；dashboard 目前为 JSON 聚合报告，不含 HTML。以上留在 `NEXT_ACTION.md`，不宣称完成。
+- 最终复验补强 pairwise：缺 fingerprint 即拒绝比较；缺 task-success verdict 计入 unmeasured，不会变成 tie。P1 定向最终 **6 passed**，全量在全新 `.tmp/pytest_p1_final_full_fresh` **247 passed**；P1 demo 成功重写 `reports/general_p1_demo.json`。具体逐字输出已追加在 `findings.md`。
+- 增加 registry 完整性测试，逐项断言 `METRICS` 中登记的指标都由聚合器输出，并覆盖 observed latency/tool-call 及 final-state/token/cost/human-reference 的显式 N/A。最终 P1 定向 **7 passed**，完整套件最终 **248 passed / 1.78s**（新 basetemp `.tmp/pytest_p1_metric_registry_full_fresh`）。对应命令和输出见 `findings.md`。
+
+## 2026-12-05 15:00 — 巡检复验 + 修掉 `--verify` 对 JSONL 的误导性报错
+
+- 本轮唯一代码改动，来自 14:20 那轮记下的「菜谱级坑」：把 harness 运行记录（JSONL，一行一个对象）传给 `--verify` 时，`json.loads` 只抛 `Extra data: line 2 column 1 (char 5373)`——读起来像文件损坏，实际是「文件类型不对」。现在新增 `non_report_hint()`：检测到文件恰好是每行都可解析的 JSONL 时，报错改为「这是一行一个对象的运行记录，不是对照报告」，并直接给出该跑的命令。另加一条 `not isinstance(report, dict)` 守卫（JSON 数组同样会被拒）。**退出码仍是 2（unknown）**：改善的只是文案，没有把「读不懂」伪装成 fresh。
+- 新增 2 项测试（`tests/test_freshness.py`）：JSONL 被点名、JSON 数组被判 unknown。全量 **239 → 241 passed / 1.71s**。
+- 按 README 顺序重跑三条链路（产物写独立文件，未覆盖 canonical）：`python -m harness --output reports/demo_run_r13.jsonl` → 18/18、trace/replay 18/18、类别 normal 3 / boundary 7 / multi_turn 3 / exception 4 / permission 1、状态证据覆盖 min/mean 1.00、数据集指纹 `2bbe211fa33f`；`python -m experiments reports/demo_run_r13.jsonl reports/demo_run_r13.jsonl --output reports/regression_deterministic_r13.json` → delta **0.0pp**、`comparison_kind=repeat`、`fixed`/`regressed`/`sampling_variance` 皆空、`dataset_consistency.consistent=true`、`freshness=fresh`。**仍然没有用任务字面给的、不带 `--output` 的命令**：默认目标是 `reports/regression.json`（真实服务 canonical），写入守卫会拒绝 mock 覆盖。
+- `--verify` 三份均 fresh（exit 0）：`regression.json`（6 条只读）、`regression_deterministic.json`（18 条）、本轮 `regression_deterministic_r13.json`。
+- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200、B `/skills` 8；A **428 passed**（本轮新增 29 项上界解析测试）、B **58 passed**、C **241 passed**。
+- 跨项目影响评估：A 本轮改的是「签收不到 N 天」这类上界说法。对 18 条案例逐份 grep，**没有任何一条使用上界写法**，故本轮基线不受影响，未重跑真实 18 条（也就没有新的 `fixed`/`regressed` 可报）。稳定红仍是 `MULTI-TURN-CLARIFICATION-01`（自述 10 天 vs 记录 34 天，基准口径冲突，未改数据）。
+- 网络：直连 pypi 200 但 **10.0s**（贴超时线，本轮无下载），代理 7897 → github 200 / 1.81s，`clash-verge` / `clash-core-service` 存活；未改任何代理配置。
+- 仍待用户：P1/P2 与教学阶段的发起时机；`ORDINARY-RETURN-01` 的否定式等价规则。
+- **并发写者（同日 15:05 起）**：`NEXT_ACTION.md` 被整体压缩重写（197 行 → 17 行，保留「当前状态 + 下一步」，历史被删），同时新增 P1 通用评测（`evaluators/general_p1.py`、`harness/general_p1_demo.py`、`tests/test_general_p1.py`、`docs/GENERAL_P1_EVALUATION.md`）并改了 `harness/general_runner.py`。其 7 项测试在我本轮复跑时一起通过，全量由 **241 → 248 passed**。按既有约定没动他们的文件、也没回退；本轮提交只含我改的 `experiments/__main__.py` / `tests/test_freshness.py` / `progress.md` 与本轮报告，`README.md` 因两边都写了同一文件而一并提交（其中「通用评测 P1」一节归并发写者，归属以此段为准）。`NEXT_ACTION.md` 的重写未擅自还原——旧内容仍可从 git 取回（`git show HEAD:NEXT_ACTION.md`）。

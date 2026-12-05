@@ -236,6 +236,29 @@ def test_verify_reports_a_missing_report_as_unknown(tmp_path):
     assert verify(tmp_path / "nope.json", None) == 2
 
 
+def test_verify_names_a_jsonl_run_record_instead_of_file_corruption(tmp_path, capsys):
+    # A harness run record is one JSON object per line. json.loads says "Extra data:
+    # line 2 column 1" for it, which reads like corruption rather than "wrong file type".
+    run = tmp_path / "demo_run.jsonl"
+    run.write_text(
+        "\n".join(json.dumps({"case_id": f"C{i}", "task_success": True}) for i in (1, 2)),
+        encoding="utf-8",
+    )
+
+    assert verify(run, None) == 2
+    stderr = capsys.readouterr().err
+    assert "one JSON object per line" in stderr
+    assert "harness run record" in stderr
+
+
+def test_verify_rejects_a_json_array_as_unknown(tmp_path, capsys):
+    array = tmp_path / "list.json"
+    array.write_text(json.dumps([{"case_id": "C1"}]), encoding="utf-8")
+
+    assert verify(array, None) == 2
+    assert "expected a JSON object" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("case_count", [1, 2])
 def test_fingerprint_case_count_matches_file(tmp_path, case_count):
     dataset = write_dataset(tmp_path / "v1.jsonl", CASES[:case_count])
