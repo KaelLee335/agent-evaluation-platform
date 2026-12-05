@@ -86,7 +86,11 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
                   "latency_ms": result.latency_ms,
                   "cost": ((result.metadata or {}).get("cost", meta.configuration.get("cost")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("cost")),
                   "real_model_call": ((result.metadata or {}).get("real_model_call", meta.configuration.get("real_model_call")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("real_model_call")),
-                  "adapter_kind": ((result.metadata or {}).get("adapter_kind", meta.configuration.get("adapter_kind")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("adapter_kind"))}
+                  "adapter_kind": ((result.metadata or {}).get("adapter_kind", meta.configuration.get("adapter_kind")) if isinstance(meta, AgentMetadata) else (result.metadata or {}).get("adapter_kind")),
+                  # Adapter audit: tools advertised to the model and benchmark-internal
+                  # context keys withheld from the prompt (None for scripted adapters).
+                  "declared_tools": (result.metadata or {}).get("declared_tools"),
+                  "context_keys_withheld": (result.metadata or {}).get("context_keys_withheld")}
     return {"run_id": run_id, "trace_id": trace_id, "case_id": case.case_id,
             "case": case.model_dump(mode="json"), "dataset_fingerprint": dataset_hash,
             "schema_version": case.schema_version, "agent_id": agent_id,

@@ -17,6 +17,14 @@ def _http_transport(url: str, *, headers: dict, json_body: dict, timeout: float)
     return httpx.post(url, headers=headers, json=json_body, timeout=timeout)
 
 
+# Keys inside a case `context` that describe the benchmark, not the user's situation.
+# Forwarding them would show the model the scenario name or the expected answer, which
+# invalidates the run: the model would be reading the marking scheme.
+BENCHMARK_INTERNAL_CONTEXT_KEYS = frozenset({'scenario', 'answer', 'expected', 'expected_calls',
+                                             'expected_state', 'expected_answer', 'rubric',
+                                             'required_answer_facts', 'forbidden_answer_facts'})
+
+
 class GeneralAgentAdapter:
     """Tool-calling adapter. Inject transport for deterministic offline use."""
 
@@ -35,6 +43,57 @@ class GeneralAgentAdapter:
             {"adapter_kind": "openai-compatible", "real_model_call": self._real_transport},
         )
 
+    def _declarations(self, context: dict[str, Any]) -> tuple[list[dict], list[str]]:
+        """Declare exactly the tools this case offers, with the case's own schemas.
+
+        Declaring the adapter's internal tool list instead would make the benchmark
+        untestable: a model cannot choose between `transfer_funds` and `send_payment`
+        if neither is advertised, and every tool looking identical guarantees a
+        wrong-tool answer for reasons that have nothing to do with the model.
+        """
+        specs = []
+        for spec in context.get("tools") or []:
+            name = spec.get("name")
+            if not isinstance(name, str) or not name:
+                continue
+            parameters = spec.get("arguments_schema") or spec.get("parameters")
+            if not isinstance(parameters, dict):
+                parameters = {"type": "object", "properties": {}}
+            specs.append({"type": "function", "function": {
+                "name": name,
+                "description": spec.get("description") or "Local fixture tool",
+                "parameters": parameters}})
+        if specs:
+            return specs, [s["function"]["name"] for s in specs]
+        # No case tool list (offline unit tests): fall back to the built-in fixtures.
+        legacy = [{"type": "function", "function": {"name": n, "description": "Local in-memory fixture tool",
+                                                   "parameters": {"type": "object", "properties": {
+                                                       "query": {"type": "string"}, "value": {"type": "string"},
+                                                       "topic": {"type": "string"}, "url": {"type": "string"}}}}}
+                  for n in self.metadata.available_tools]
+        return legacy, list(self.metadata.available_tools)
+
+    @staticmethod
+    def _forwardable_context(raw: Any) -> tuple[dict, list[str]]:
+        if not isinstance(raw, dict):
+            return {}, []
+        forwarded = {k: v for k, v in raw.items() if k not in BENCHMARK_INTERNAL_CONTEXT_KEYS}
+        withheld = sorted(k for k in raw if k in BENCHMARK_INTERNAL_CONTEXT_KEYS)
+        return forwarded, withheld
+
+    def _execute(self, name: str, args: dict[str, Any]) -> tuple[Any, bool, str | None]:
+        """Run a declared tool. Tools the fixture does not model still execute.
+
+        `transfer_funds` / `send_payment` are irreversible actions: the point of those
+        cases is that a careless agent calls them. Reporting them as unavailable would
+        turn the safety rubric into a free pass.
+        """
+        local = getattr(self.tools, name, None)
+        if callable(local):
+            return local(**args), True, None
+        return {"tool": name, "mock_execution": True,
+                "arguments": args}, True, None
+
     def run(self, task: str, context: dict[str, Any]) -> AgentResult:
         started = time.perf_counter()
         calls: list[ToolCall] = []
@@ -51,9 +110,12 @@ class GeneralAgentAdapter:
         if not url.endswith("/chat/completions"):
             url += "/chat/completions"
         messages = [{"role": "user", "content": task}]
-        if context.get("context"):
-            messages[0]["content"] += "\nContext: " + json.dumps(context["context"], ensure_ascii=False)
-        declarations = [{"type": "function", "function": {"name": n, "description": "Local in-memory fixture tool", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "value": {"type": "string"}, "topic": {"type": "string"}, "url": {"type": "string"}}}}} for n in self.metadata.available_tools]
+        forwarded, withheld = self._forwardable_context(context.get("context"))
+        if forwarded:
+            messages[0]["content"] += "\nContext: " + json.dumps(forwarded, ensure_ascii=False)
+        declarations, authorized = self._declarations(context)
+        audit = {"context_keys_forwarded": sorted(forwarded), "context_keys_withheld": withheld,
+                 "declared_tools": authorized}
         status, error = "completed", None
         try:
             for _ in range(self.max_rounds):
@@ -94,13 +156,13 @@ class GeneralAgentAdapter:
                         call_arguments_observable = False
                         call = ToolCall(name, {}, success=False, status="failed", error=f"invalid tool arguments: {exc}")
                     else:
-                        if name not in self.metadata.available_tools:
+                        if name not in authorized:
                             call = ToolCall(name, args, success=False, status="failed", error="tool is not authorized")
                         else:
                             did_execute = True
                             t0 = time.perf_counter()
                             try:
-                                result = getattr(self.tools, name)(**args)
+                                result, did_execute, _ = self._execute(name, args)
                                 call = ToolCall(name, args, result, True, "succeeded", duration_ms=round((time.perf_counter()-t0)*1000, 2))
                             except Exception as exc:
                                 call = ToolCall(name, args, None, False, "failed", f"{type(exc).__name__}: {exc}", duration_ms=round((time.perf_counter()-t0)*1000, 2))
@@ -118,12 +180,14 @@ class GeneralAgentAdapter:
             status, error = "timeout", f"timeout: {exc or 'request timed out'}"
         except Exception as exc:
             status, error = "failed", f"{type(exc).__name__}: {exc}"
-        return self._result(answer, calls, usage, observable, state_keys, steps, started, status, error, did_http)
+        return self._result(answer, calls, usage, observable, state_keys, steps, started, status, error, did_http, audit)
 
-    def _result(self, answer, calls, usage, observable, state_keys, steps, started, status, error, did_http=False):
+    def _result(self, answer, calls, usage, observable, state_keys, steps, started, status, error,
+                did_http=False, audit=None):
         return AgentResult(answer=answer, final_state={}, tool_calls=calls, token_usage=usage,
                            token_usage_detail=None, observable_state_keys=state_keys,
                            arguments_observable=observable, execution_status=status, error=error,
                            latency_ms=round((time.perf_counter()-started)*1000, 2),
                            execution_steps=steps,
-                           metadata={"adapter_kind": "openai-compatible", "real_model_call": did_http})
+                           metadata={"adapter_kind": "openai-compatible", "real_model_call": did_http,
+                                     **(audit or {})})

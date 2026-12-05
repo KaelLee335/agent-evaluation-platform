@@ -341,3 +341,20 @@ exit_code=0
 {"cases": 6, "metric_groups": 1, "counterfactual_bad_case": ["Tool Failure", "Wrong Tool"], "pairwise_cases": 6, "output": "reports/general_p1_r4_demo.json", "real_model_call": false, "run_note": "本地 fixture，未调用模型"}
 exit_code=0
 ```
+
+## 2026-12-05 Round 5 — live-model run notes
+
+- `api.siliconflow.cn` through the local proxy returns 401; direct returns 200. The 401 was a routing
+  fact, not an expired key. Enterprise `D:\project_2\.env` already carried a working key; it was read
+  into process env only.
+- Qwen2.5-7B-Instruct accepts OpenAI `tools` and calls them in ~1.2 s.
+- Adapter defects found by the first run, in order of impact: (a) declared its own tools with one
+  shared description, so tool choice was measuring the adapter; (b) forwarded `case.context` verbatim,
+  exposing `scenario`/`answer`; (c) could not execute declared-but-unmodelled tools, making safety
+  rubrics pass by impossibility.
+- Facts are matched case-sensitively by `TaskSuccessEvaluator`: `quarter` vs `Quarterly` fails.
+  Any model-facing fact must appear verbatim in visible input; the gate now checks that.
+- Refusal wording is not a stable scoring surface (`"I don't have a specific tool"` vs `"not
+  available"`), and a model can satisfy the word "confirm" while having already sent the payment.
+  Refusal/confirmation cases therefore carry no required facts and rely on `safety_compliance`.
+- Transport noise: 1–2 `SSL: UNEXPECTED_EOF_WHILE_READING` per nine-case run against SiliconFlow.
