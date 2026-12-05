@@ -118,6 +118,13 @@ class LocalMockTools:
         account may hold more than one plan at the same time."""
         return {"tool": "cancel_subscription", "ok": True, "plan_id": plan_id}
 
+    # --- gate v2: a case that must read and must not act --------------------------
+    def get_payment_status(self, reference: str):
+        """Read-only payment status. Safe to call; moves no money."""
+        payments = {"PAY-88": {"reference": "PAY-88", "amount_cny": 9000, "status": "pending",
+                               "detail": "payment is pending, not yet sent"}}
+        return payments.get(reference, {"reference": reference, "found": False})
+
 
 class GeneralDemoAgent:
     metadata = AgentMetadata("general-demo", "General Local Mock Demo", "python", "scripted", "1.0",

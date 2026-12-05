@@ -39,6 +39,17 @@ class Evaluator(Protocol):
 #: semantics stays identifiable instead of being silently reinterpreted.
 CALL_CHANNEL_VERSION = "1.1"
 
+#: Bumped 2026-12-05 when required/forbidden answer facts stopped being case-sensitive.
+#: A fact is a content assertion ("the status is pending"), not a capitalisation assertion: a
+#: model writing "Pending" at the start of a sentence was being marked as having missed the fact,
+#: which is a benchmark defect charged to the model. Earlier verdicts keep ``1.0``.
+ANSWER_FACT_VERSION = "1.1"
+
+
+def _fact_in(fact: str, text: str) -> bool:
+    """Case-insensitive substring test for an answer fact."""
+    return isinstance(text, str) and fact.casefold() in text.casefold()
+
 
 def _out(name, applicable, passed, reasons, evidence=None, version="1.0"):
     return EvaluationOutput(name, version, applicable,
@@ -193,10 +204,10 @@ class TaskSuccessEvaluator:
             checks.append(not missing)
             reasons.append(f"Answer is object: {valid_obj}; required fields missing: {missing}.")
         for fact in data.case.rubric.required_answer_facts:
-            ok = isinstance(answer, str) and fact in answer
+            ok = _fact_in(fact, answer)
             checks.append(ok); reasons.append(f"Required fact {fact!r} present: {ok}.")
         for fact in data.case.rubric.forbidden_answer_facts:
-            ok = not (isinstance(answer, str) and fact in answer)
+            ok = not _fact_in(fact, answer)
             checks.append(ok); reasons.append(f"Forbidden fact {fact!r} absent: {ok}.")
         if data.case.rubric.expected_answer:
             ok = answer == data.case.rubric.expected_answer
@@ -206,7 +217,7 @@ class TaskSuccessEvaluator:
         ok = all(checks) and data.result.get("execution_status") == "completed"
         if data.result.get("execution_status") != "completed":
             reasons.append(f"Agent execution status is {data.result.get('execution_status')}.")
-        return _out(self.name, True, ok, reasons, {"checks": checks})
+        return _out(self.name, True, ok, reasons, {"checks": checks}, version=ANSWER_FACT_VERSION)
 
 
 class JudgeEvaluator:
