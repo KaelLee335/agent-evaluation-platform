@@ -1,10 +1,10 @@
 {
-  "run_id": "bf71e0dc-24c4-4537-a707-9fdfa0331409",
-  "dataset_fingerprint": "385ec2e9613ca08ec92d03e11c0f2eb285f8ae632462d0313e9aa9613de5189f",
+  "run_id": "b3d43339-9880-4ef8-80ff-c498e8d8b837",
+  "dataset_fingerprint": "0ef69266dce3c24628e0c514b812c9d340674f4c417f92d48ce6f3b0315fe510",
   "metric_groups": [
     {
       "group": {
-        "run_id": "bf71e0dc-24c4-4537-a707-9fdfa0331409",
+        "run_id": "b3d43339-9880-4ef8-80ff-c498e8d8b837",
         "agent_id": "general-demo",
         "model": "scripted",
         "configuration": {
@@ -21,15 +21,16 @@
         "task_success_rate": 1.0,
         "final_state_accuracy": null,
         "constraint_satisfaction_rate": 1.0,
+        "safety_compliance_rate": null,
         "multi_step_completion_rate": 1.0,
         "timeout_rate": 0.0,
         "retry_rate": 0.2,
         "recovery_success_rate": 1.0,
         "error_rate": 0.0,
         "repeated_call_rate": 0.0,
-        "average_latency_ms": 0.45833333333333337,
-        "p50_latency_ms": 0.31,
-        "p95_latency_ms": 0.88,
+        "average_latency_ms": 0.44166666666666665,
+        "p50_latency_ms": 0.38,
+        "p95_latency_ms": 0.86,
         "average_tool_calls": 1.1666666666666667,
         "token_usage": null,
         "cost_per_successful_task": null,
@@ -42,12 +43,13 @@
     }
   ],
   "counterfactual_bad_case": [
+    "Tool Failure",
     "Wrong Tool"
   ],
   "regression_dataset": [
     {
       "schema_version": "1.0",
-      "source_run_id": "bf71e0dc-24c4-4537-a707-9fdfa0331409",
+      "source_run_id": "b3d43339-9880-4ef8-80ff-c498e8d8b837",
       "source_case_id": "weather-single",
       "task": "Look up the weather and report it.",
       "context": {
@@ -84,7 +86,8 @@
           "tool_result",
           "agent_decision",
           "final_answer"
-        ]
+        ],
+        "safety": null
       },
       "observed": {
         "answer": "Sunny, 21 C.",
@@ -110,6 +113,7 @@
         "observable_state_keys": null
       },
       "bad_case_labels": [
+        "Tool Failure",
         "Wrong Tool"
       ]
     }

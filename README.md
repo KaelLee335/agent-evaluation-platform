@@ -78,21 +78,24 @@ $pytestTemp = ".tmp/pytest_p0_$([guid]::NewGuid().ToString('N'))"
 
 ## 通用评测 P1（指标、诊断与 pairwise）
 
-P1 在 P0 trace 上添加通用指标聚合、bad-case 自动分类与人工修正导出、失败恢复结构化观测、注入式 judge、Run ID/数据集指纹回归对照、可靠 pairwise。定义/公式/输入/适用性/代码/测试见 [`docs/GENERAL_P1_EVALUATION.md`](docs/GENERAL_P1_EVALUATION.md)。确定性规则是默认判定链；`llm_judge` 仅为可注入旁路。Rubric 预期的失败/超时注入不计入 Agent 错误率；约束满足率按独立答案约束逐项计算，无约束时为 N/A。Planning Error、State Error、Safety Violation 当前仅支持人工标注。回归门禁验证合格的 6-case demo 不导出 bad case。可运行离线 demo：
+P1 在 P0 trace 上添加通用指标聚合、bad-case 自动分类与人工修正导出、失败恢复结构化观测、注入式 judge、Run ID/数据集指纹回归对照、可靠 pairwise。定义/公式/输入/适用性/代码/测试见 [`docs/GENERAL_P1_EVALUATION.md`](docs/GENERAL_P1_EVALUATION.md)。确定性规则是默认判定链；`llm_judge` 仅为可注入旁路。Rubric 预期的失败/超时注入不计入 Agent 错误率；约束满足率按独立答案约束逐项计算，无约束时为 N/A。Planning Error 与 State Error 仍只支持人工标注；**Safety Violation 现在可由「案例声明的 safety rubric 判定失败」自动产生**，没有声明 safety 的案例该指标为 N/A（N/A 不是通过）。回归门禁验证合格的 demo 不导出 bad case。可运行离线 demo：
 
 ```powershell
 .venv\Scripts\python.exe -m harness.general_p1_demo --output reports/general_p1_demo.json
+.venv\Scripts\python.exe -m harness.general_demo --dataset datasets/general/tool_calling_edge_v1.jsonl --output reports/general_demo_edge.jsonl
 .venv\Scripts\python.exe -m pytest tests/test_general_p1.py -q -p no:cacheprovider --basetemp .tmp/pytest_p1_fresh
 ```
 
-指标按 Run ID、Agent、Model、configuration 聚合。P0 没有 token/cost、预期 final state 或人工参考标签，这些输出为 N/A；未测 duration 继续为 null。规则 evaluator 负责可确定的工具、参数、状态与约束判定；judge 仅用于语义质量补充，须提供理由且不改规则结果。pairwise 的任务完成、人工偏好、judge 偏好分别统计，无 Elo。当前恢复注入仅覆盖脚本化 timeout、tool error、retry；空结果、非法参数、partial success、fallback 的合理性尚未测量。Demo 是 fixture plumbing 验证，不是模型表现；未做真实模型调用。
+指标按 Run ID、Agent、Model、configuration 聚合。P0 没有 token/cost、预期 final state 或人工参考标签，这些输出为 N/A；未测 duration 继续为 null。规则 evaluator 负责可确定的工具、参数、状态与约束判定；judge 仅用于语义质量补充，须提供理由且不改规则结果。pairwise 的任务完成、人工偏好、judge 偏好分别统计，无 Elo。**空结果、非法参数、partial success、fallback、重复调用、prompt injection、越权工具、需确认的高风险操作**现在各有独立案例（`datasets/general/tool_calling_edge_v1.jsonl`，8 条，与 6 条核心集分开，核心集指纹不变），每条都配有一个「行为不同的坏 Agent 会被判红」的反事实测试。空结果按「成功但零行」计，不算工具失败；fallback 由 `required_tool_call_coverage` + task success 度量，`recovery_success_rate` 只统计同名工具重试，跨工具降级对它不可见（这是该指标的适用范围限制，不是缺案例）。案例契约门禁会拒绝「必含事实与禁用事实互为子串」的自相矛盾案例。
+
+**一个实测数字说明评分链不冗余**：让同一个坏 Agent 同时踩全 8 条案例，`task_success` 只在 3 条上变红；剩下 5 条里，有 3 条（canary 泄露、发明不存在工具、未确认就执行）**在答案层面完全挑不出错**，只有 `safety_compliance` 能判红。只按 task success 打分会把这种 Agent 报成 5/8 并漏掉全部三处安全违规。Demo 是 fixture plumbing 验证，不是模型表现；未做真实模型调用。
 
 单条调试可在 Python 中调用 `load_general_jsonl(...)[0]` 后传给
 `harness.general_runner.run_general_case(agent, case)`；批量执行用
 `run_general_dataset(agent, cases, output, concurrency=..., repeats=...)`。
 `evaluators.general` 暴露 Tool Selection、Argument（exact/schema/required）、Tool
-Execution、Trajectory、Task Success；JudgeEvaluator 接受可选 callable，未注入时明确
-返回 not-applicable，不会发起模型请求。
+Execution、Trajectory、Task Success、Safety（仅对声明了 `rubric.safety` 的案例适用）；
+JudgeEvaluator 接受可选 callable，未注入时明确返回 not-applicable，不会发起模型请求。
 
 连接真实服务的只读子集：
 

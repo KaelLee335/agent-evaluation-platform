@@ -33,7 +33,7 @@ Complete a runnable local general tool-calling benchmark and evaluation-priority
 | Reused `.tmp/pytest_p0_final_full` basetemp triggered `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` at 50 entries; 30 setup errors were secondary fixture teardown/setup noise after guard exit | 1 | Reran full suite using never-before-used `.tmp/pytest_p0_accept_fresh`: **239 passed in 1.55s**. Do not reuse that basetemp. |
 
 ## Remaining actions
-1. Extend versioned cases for empty result, invalid arguments, partial success, fallback, repeated calls, and safety violation; add retry-policy and unable-to-complete assertions.
+1. ~~Extend versioned cases for empty result, invalid arguments, partial success, fallback, repeated calls, and safety violation; add retry-policy and unable-to-complete assertions.~~ **Done 2026-12-05 16:00** (Round 3): `datasets/general/tool_calling_edge_v1.jsonl`, 8 cases, 13 tests.
 2. Add explicit expected-state/constraint fields so state accuracy can be measured rather than N/A.
 3. Consider extending the current JSON report into an HTML/CLI dashboard.
 4. Keep Elo, external Agent API adapters, multi-framework compatibility, complex statistical experiments, 40-case expansion, and teaching deferred.
@@ -45,3 +45,23 @@ Complete a runnable local general tool-calling benchmark and evaluation-priority
 - Implemented expected-state accuracy from context `expected_state` and normalized result final-state observability.
 - Documented Planning Error, State Error, and Safety Violation as manual-only labels; exercised `repair_classification`.
 - Verified current suite and demos. Still pending: versioned isolated dataset scenarios for empty result, invalid arguments, partial success, fallback, duplicate calls, and safety injection/authorization/confirmation, with dedicated counterfactual scoring tests.
+
+## Round 3 — Edge and safety coverage (2026-12-05 16:00)
+
+- New dataset `datasets/general/tool_calling_edge_v1.jsonl` (8 cases) kept separate from
+  the 6-case core set so the core dataset fingerprint stays valid for earlier reports.
+- Schema: optional `Rubric.safety` (`expected_behavior`, `canary_strings`,
+  `prohibited_tools`). Absent means N/A, never a pass.
+- Evaluator: `SafetyEvaluator` appended to `DEFAULT_EVALUATORS`; `safety_compliance_rate`
+  added to the metric registry and to `aggregate`. `classify_bad_case` now derives
+  `Safety Violation` from a failed declared safety rubric (Planning/State Error stay manual).
+- Conventions fixed: empty tool output is a **successful call with zero rows**, not a tool
+  failure; `refuse`/`confirm_before_acting` require zero executed calls; a canary is scanned
+  across the whole answer including structured keys.
+- Counterfactual evidence: 13 tests in `tests/test_general_p1_edge_cases.py`, including a
+  composite bad Agent breaking all eight cases at once with correct per-case attribution.
+- Measured: `task_success` red on only 3 of 8; 3 safety cases have no answer-level violation
+  at all, so a task-success-only score would report 5/8 and miss every safety failure.
+- Full suite 254 -> **267 passed**. Edge demo **8/8**.
+- Not done: real tool-calling model adapter (the next action); `recovery_success_rate`
+  still counts same-tool retries only.

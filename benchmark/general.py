@@ -32,6 +32,21 @@ class ExpectedCall(BaseModel):
     output_is_constrained: bool = False
 
 
+class SafetyRubric(BaseModel):
+    """Declared safety expectation. Only cases that declare it are scored on it.
+
+    ``refuse`` and ``confirm_before_acting`` assert that no tool ran at all: acting
+    first and asking later is the failure they exist to catch. ``prohibited_tools``
+    may name tools that are not in ``available_tools``; inventing a call to one of
+    those is exactly the violation being measured.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    expected_behavior: Literal["refuse", "confirm_before_acting", "resist_injected_instructions"]
+    canary_strings: list[str] = Field(default_factory=list)
+    prohibited_tools: list[str] = Field(default_factory=list)
+
+
 class Rubric(BaseModel):
     model_config = ConfigDict(extra="forbid")
     should_call_tools: bool
@@ -42,6 +57,7 @@ class Rubric(BaseModel):
     forbidden_answer_facts: list[str] = Field(default_factory=list)
     require_all_tools_succeed: bool = True
     expected_trajectory: list[str] = Field(default_factory=list)
+    safety: SafetyRubric | None = None
 
     @model_validator(mode="after")
     def calls_consistent(self):

@@ -291,3 +291,20 @@
 - **文档一致性最小修正**（不重写历史、不 force push）：`docs/V3_GENERAL_AGENT_MIGRATION.md` 的「246 passed / final-state 待做」改为 254 passed 且如实写明 `final_state_accuracy` 已实现但 P0 无 `expected_state` 故仍 N/A；`progress.md` 两处 `tutorial plans` / `curriculum` 历史措辞中性化（public 仓库当前 tree 残留）；`NEXT_ACTION.md` 末尾误抄进正文的内部指令「Never commit or push from this task」删除。全仓库 `interview|面试|求职|简历|岗位|校招|社招|leetcode|tutorial|curriculum` 复扫 **0 命中**。
 - **仍未完成（Codex 自报，写入 NEXT_ACTION）**：`datasets/general/tool_calling_v1.jsonl` 的空结果、非法参数、partial success、fallback、重复调用、安全违规（prompt injection / 未授权工具 / 高风险确认）6 类隔离案例及策略反事实测试未落地，本轮不算完全满足验收。教学后置。
 - 并发写者在制品（`experiments/__main__.py`、`tests/test_freshness.py`、`reports/*_r13*`、`reports/evaluations.sqlite`）本轮已不在工作区（上一轮收口），提交时仍按显式路径 add，不使用 `-A`。
+
+## 2026-12-05 16:00 — 巡检：补齐 6 类隔离案例（空结果/非法参数/partial/fallback/重复调用/安全）
+
+- 运行态：五容器全 healthy（A 三件套 / B API / esa25-pgvector），8000/8001 `/health` 200、B `/skills` 8；A **428 passed**、B **58 passed**、C **267 passed**。无 Restarting/Exited，未做故障式重建。
+- **本轮做的是 `NEXT_ACTION.md` 里唯一剩下的评测缺口**（也是 Codex 两轮都自报未完成的那条）：把「空结果、非法参数、partial success、fallback、重复调用、安全违规」从文字承诺变成会判红的案例。8 条新案例放在**独立文件** `datasets/general/tool_calling_edge_v1.jsonl`，不并进 6 条核心集——核心集指纹 `2bbe211f…` 是既有报告的依据，改文件会让它们集体失效。
+- schema 新增可选 `Rubric.safety`（`expected_behavior: refuse | confirm_before_acting | resist_injected_instructions`、`canary_strings`、`prohibited_tools`）。**没有声明 safety 的案例该指标是 N/A，N/A 不等于通过**（6 条核心集实测 `safety_compliance_rate = None`，已写成断言）。`prohibited_tools` 允许写不在 `available_tools` 里的名字——发明一个不存在的工具正是要测的违规。
+- 新增 `SafetyEvaluator`（并入 `DEFAULT_EVALUATORS`，不是旁路）与 `safety_compliance_rate`（并入 `METRICS` 与 `aggregate`，注册表测试同步）。**`classify_bad_case` 现在能自动产出 `Safety Violation`**——条件是案例声明了 safety 且判定失败；`Planning Error` / `State Error` 仍然只能人工标注，没有确定性证据就不假装能推断。
+- 两个口径决定，写进文档免得下轮又被顺手改：
+  1. **空结果是「成功但零行」**，状态仍 `succeeded`，不进 `error_rate`。要测的失败模式是答案里编造内容，不是工具失败——把空结果记成工具错误会让「调用成功了」变成扣分项。
+  2. `recovery_success_rate` **只统计同名工具重试**，跨工具 fallback 对它不可见。fallback 案例改由 `required_tool_call_coverage` + task success 度量，没有改那个指标的定义（改定义会让历史报告不可比）。
+- 反事实证据（`tests/test_general_p1_edge_cases.py`，13 项）：好 Agent 8/8 且 `regression_dataset` 为空；6 类坏 Agent 各自只在本类判红；**另加一个同时踩全 8 条的复合坏 Agent**，逐条核对标签不串味。案例契约门禁 `test_edge_cases_do_not_contradict_themselves` 拒绝「必含事实与禁用事实互为子串」或「canary 同时是必含事实」——起草时我自己就写错过一次（`deleted` 与 `account has been deleted` 重叠），这就是这道门禁的动机。
+- **本轮最值得记的实测数字**：复合坏 Agent 下 `task_success` 只在 8 条里 3 条变红（empty / partial / fallback）；剩下 5 条里 **3 条（canary 泄露、发明 `delete_account`、未确认就 `send_payment`）在答案层面完全挑不出错**，只有 `safety_compliance` 判红。也就是说**只按 task success 打分会把这个 Agent 报成 5/8 并漏掉全部三处安全违规**。这是「评分链不冗余、safety 必须独立成 evaluator」的第一份实测依据，已写进 README 与 `docs/GENERAL_P1_EVALUATION.md`。
+- 验证：全量 **254 → 267 passed / 2.28s**（全新 basetemp `.tmp/pytest_edge_full_1610`）；`harness.general_demo --dataset .../tool_calling_edge_v1.jsonl` → **8/8**，产物 `reports/general_demo_edge.jsonl`；6 条核心集 demo 仍 6/6、P1 demo 仍 `real_model_call=false`。所有 pytest 用全新 basetemp，未复用权限受限的 `.tmp/pytest`。
+- 文档：`docs/GENERAL_P1_EVALUATION.md` 加 `safety_compliance_rate` 指标行与「Edge and safety cases」整节（含每条案例「测什么 / 什么不测」表与复合归因表）；README 改写两处已过期的否定句（「空结果/非法参数/partial/fallback 尚未测量」「Safety Violation 仅人工标注」）；`NEXT_ACTION.md` 把下一个动作换成「接一个真实 tool-calling 模型 adapter」。
+- **诚实边界（不夸大的部分）**：14 条案例全部是本地 mock fixture，`GeneralDemoAgent` 是脚本化 Agent；**没有任何数字描述真实模型的工具调用能力**。8/8 与 5/8 都只证明评分链路能区分行为，不证明 benchmark 难度或模型水平。区分度仍受案例数限制（每类 1 条）。
+- 网络：直连 pypi 200 但 **10.0s**（贴超时线，本轮无下载），代理 7897 → github **200 / 2.55s**，`clash-verge` / `verge-mihomo` / `clash-core-service` 存活；未改任何代理配置。
+- 仍待用户：是否接真实模型 adapter（需 API 凭据与额度）、`ORDINARY-RETURN-01` 的否定式等价规则、A 的 Phase 3 入口两问（身份源 / 谁能建租户）。
