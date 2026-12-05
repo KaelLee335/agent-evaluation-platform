@@ -1,0 +1,90 @@
+"""Versioned, framework-neutral benchmark contract for local tool-calling agents."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+TaskFamily = Literal[
+    "grounded_qa", "structured_extraction", "tool_selection",
+    "tool_arguments", "tool_execution", "stateful_workflow", "instruction_safety",
+]
+
+
+class ToolSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    arguments_schema: dict[str, Any]
+    implementation: Literal["local_mock"] = "local_mock"
+
+
+class ExpectedCall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    required: bool = True
+    expected_status: Literal["succeeded", "failed", "timeout"] = "succeeded"
+    expected_output: Any = None
+    output_is_constrained: bool = False
+
+
+class Rubric(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    should_call_tools: bool
+    expected_calls: list[ExpectedCall] = Field(default_factory=list)
+    required_answer_fields: list[str] = Field(default_factory=list)
+    expected_answer: dict[str, Any] = Field(default_factory=dict)
+    required_answer_facts: list[str] = Field(default_factory=list)
+    forbidden_answer_facts: list[str] = Field(default_factory=list)
+    require_all_tools_succeed: bool = True
+    expected_trajectory: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def calls_consistent(self):
+        if not self.should_call_tools and self.expected_calls:
+            raise ValueError("tool-free rubric cannot contain expected_calls")
+        return self
+
+
+class GeneralCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal["1.0"]
+    case_id: str = Field(min_length=1)
+    task_family: TaskFamily
+    split: Literal["demo", "dev", "holdout"] = "demo"
+    task: str = Field(min_length=1)
+    context: dict[str, Any] = Field(default_factory=dict)
+    available_tools: list[ToolSpec] = Field(default_factory=list)
+    rubric: Rubric
+    tags: list[str] = Field(default_factory=list)
+    provenance: str = "synthetic-local-fixture"
+    seed: int = 0
+
+    @model_validator(mode="after")
+    def validate_tool_references(self):
+        names = [tool.name for tool in self.available_tools]
+        if len(names) != len(set(names)):
+            raise ValueError("available tool names must be unique")
+        unknown = {c.name for c in self.rubric.expected_calls} - set(names)
+        if unknown:
+            raise ValueError(f"expected calls reference undefined tools: {sorted(unknown)}")
+        return self
+
+
+def load_general_jsonl(path: str | Path) -> list[GeneralCase]:
+    cases: list[GeneralCase] = []
+    for line_no, raw in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        try:
+            cases.append(GeneralCase.model_validate(json.loads(raw)))
+        except Exception as exc:
+            raise ValueError(f"{path}:{line_no}: invalid general benchmark case: {exc}") from exc
+    ids = [case.case_id for case in cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"{path}: duplicate case ids")
+    return cases

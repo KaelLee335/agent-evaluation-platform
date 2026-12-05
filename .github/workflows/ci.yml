@@ -1,0 +1,41 @@
+name: ci
+
+# The gate is deliberately cheap and offline: no API key, no Docker, no model calls.
+# A pipeline that needs a paid model to go green stops being run, so the deterministic
+# layer is what CI proves. The live layer stays a manual, labelled command whose traces
+# are committed as evidence.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Unit and contract tests
+        run: python -m pytest -q
+      - name: Deterministic harness run
+        # 18/18 here proves the pipeline works, not that the agent is good: the fixture
+        # derives its answers from the case expectations. The step fails on anything less,
+        # because a broken fixture silently lowers every future number.
+        run: |
+          python -m harness --output /tmp/demo.jsonl --db /tmp/eval.sqlite
+          python - <<'EOF'
+          import json
+          rows = [json.loads(line) for line in open("/tmp/demo.jsonl", encoding="utf-8")]
+          passed = sum(row["scores"]["task_success"] for row in rows)
+          assert passed == len(rows), f"deterministic fixture regressed: {passed}/{len(rows)}"
+          print(f"deterministic fixture: {passed}/{len(rows)}")
+          EOF
+      - name: Baseline report is still fresh
+        # `--verify` fails when the case set no longer matches the committed deterministic
+        # report. That is the reminder to regenerate `reports/regression_deterministic.json`
+        # rather than a flaky check; stale evidence is worse than missing evidence.
+        run: python -m experiments --verify reports/regression_deterministic.json

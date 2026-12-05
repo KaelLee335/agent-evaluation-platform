@@ -1,0 +1,1 @@
+{"id": "QUALITY-DAY16-01", "category": "boundary", "turns": ["定制商品签收第16天才发现质量问题，还能按15日内规则申请吗？"], "expected_tools": [{"name": "search_policy", "arguments": {"policy_id": "QUA-01"}}], "expected_state": {"quality_claim_within_window": false}, "required_facts": ["超过15日", "人工确认"], "forbidden_claims": ["仍在15日内", "保证受理"], "tags": ["boundary", "QUA-01", "day-16"]}

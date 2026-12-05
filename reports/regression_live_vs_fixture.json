@@ -1,0 +1,59 @@
+{
+  "cases": 6,
+  "comparison_kind": "cross_agent",
+  "baseline_agent": "deterministic-demo",
+  "candidate_agent": "enterprise-support-agent-v2",
+  "baseline_successes": 6,
+  "candidate_successes": 3,
+  "baseline_success_rate": 1.0,
+  "candidate_success_rate": 0.5,
+  "delta_percentage_points": -50.0,
+  "fixed": [],
+  "regressed": [
+    "MULTI-INTENT-01",
+    "QUA-LATE-01",
+    "RET-1001-01"
+  ],
+  "unchanged_failures": [],
+  "candidate_state_scored_cases": 2,
+  "candidate_verified_successes": 0,
+  "candidate_score_dimensions": {
+    "state_match": 0.3333333333333333,
+    "tool_selection_and_arguments_match": 1.0,
+    "required_facts_present": 0.6666666666666666,
+    "forbidden_claims_absent": 0.8333333333333334
+  },
+  "candidate_success_by_category": {
+    "exception": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    },
+    "multi_turn": {
+      "cases": 1,
+      "successes": 0,
+      "success_rate": 0.0
+    },
+    "normal": {
+      "cases": 2,
+      "successes": 1,
+      "success_rate": 0.5
+    },
+    "boundary": {
+      "cases": 1,
+      "successes": 0,
+      "success_rate": 0.0
+    },
+    "permission": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    }
+  },
+  "trace_replay_cases": 6,
+  "trace_replay_consistent": 6,
+  "trace_replay_consistency_rate": 1.0,
+  "latency_p50_ms": 1990.93,
+  "latency_p95_ms": 5383.25,
+  "evidence_note": "Computed only from the two supplied run files; mock runs are not real Agent measurements."
+}

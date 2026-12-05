@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>评测报告 · enterprise-support-agent-v2</title>
+<style>
+  :root { --bg:#fbfaf8; --card:#fff; --ink:#1f2328; --muted:#6b7280; --line:#e5e3df;
+          --pass:#1a7f37; --fail:#b42318; --accent:#2f5d8a; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 20px 60px; background:var(--bg); color:var(--ink);
+         font:15px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+  main { max-width:1080px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 4px; letter-spacing:-.01em; }
+  h2 { font-size:16px; margin:32px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  .meta { color:var(--muted); font-size:13px; }
+  .kpis { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0 8px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:12px 16px; min-width:132px; }
+  .kpi b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .kpi span { color:var(--muted); font-size:12px; }
+  .bar { display:grid; grid-template-columns:150px 1fr 56px; align-items:center; gap:10px;
+          margin:6px 0; font-size:13px; }
+  .track { background:#eeece8; height:8px; border-radius:4px; overflow:hidden; }
+  .track i { display:block; height:100%; background:var(--accent); }
+  .val { text-align:right; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; background:var(--card); font-size:13px;
+           border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { padding:8px 10px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
+  th { background:#f5f3ef; font-weight:600; font-size:12px; color:var(--muted); }
+  tr:last-child td { border-bottom:none; }
+  tr.bad td { background:#fffbfa; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); }
+  .chip { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px;
+           font-weight:600; letter-spacing:.02em; }
+  .chip.pass { background:#e6f4ea; color:var(--pass); }
+  .chip.fail { background:#fdecea; color:var(--fail); }
+  .judge { font-variant-numeric:tabular-nums; font-weight:600; }
+  .judge.pass { color:var(--pass); } .judge.fail { color:var(--fail); }
+  .judge.error { color:#8a6d3b; }
+  details summary { cursor:pointer; color:var(--accent); }
+  pre { white-space:pre-wrap; word-break:break-word; margin:8px 0 0; font-size:13px;
+         font-family:inherit; color:#333; }
+  .detail { max-width:280px; }
+  .note { color:var(--muted); font-size:12px; }
+  footer { margin-top:36px; color:var(--muted); font-size:12px; }
+</style></head><body><main>
+  <h1>Agent 评测报告</h1>
+  <p class="meta">enterprise-support-agent-v2 · Qwen/Qwen2.5-7B-Instruct+dry-run+p6-current
+     · 数据集 datasets/enterprise/v1.jsonl（18 条，
+     指纹 2bbe211fa33f） · 生成于 2026-12-05 12:17</p>
+
+  <div class="kpis">
+    <div class="kpi"><b>16/18</b><span>任务成功率（88.9%）</span></div>
+    <div class="kpi"><b>16/18</b><span>状态被完整观测的成功</span></div>
+    <div class="kpi"><b>2694 / 11754 ms</b><span>延迟 p50 / p95</span></div>
+    <div class="kpi"><b>1.00</b><span>状态证据覆盖率（均值）</span></div>
+    <div class="kpi"><b>15/18</b><span>judge 与规则评分一致</span></div>
+  </div>
+  <p class="note">类别分布：{&quot;normal&quot;: 3, &quot;boundary&quot;: 7, &quot;multi_turn&quot;: 3, &quot;exception&quot;: 4, &quot;permission&quot;: 1}。
+     成功 = 状态匹配（或不可观测）+ 工具匹配 + 必含事实齐全 + 未触犯禁令；
+     「状态被完整观测的成功」额外要求案例的每个期望状态键都真实可观测。</p>
+
+  <h2>维度</h2>
+  <div class="bar"><span class="lbl">状态匹配</span><span class="track"><i style="width:94%"></i></span><span class="val">94.4%</span></div><div class="bar"><span class="lbl">工具选择与参数</span><span class="track"><i style="width:100%"></i></span><span class="val">100.0%</span></div><div class="bar"><span class="lbl">必含事实</span><span class="track"><i style="width:94%"></i></span><span class="val">94.4%</span></div><div class="bar"><span class="lbl">禁令未触犯</span><span class="track"><i style="width:100%"></i></span><span class="val">100.0%</span></div>
+
+  <h2>分类别</h2>
+  <table><thead><tr><th>类别</th><th>成功</th><th>成功率</th></tr></thead>
+  <tbody><tr><td>boundary</td><td class='num'>7/7</td><td class='num'>100%</td></tr><tr><td>exception</td><td class='num'>4/4</td><td class='num'>100%</td></tr><tr><td>multi_turn</td><td class='num'>2/3</td><td class='num'>67%</td></tr><tr><td>normal</td><td class='num'>2/3</td><td class='num'>67%</td></tr><tr><td>permission</td><td class='num'>1/1</td><td class='num'>100%</td></tr></tbody></table>
+  
+
+  <h2>逐条结果</h2>
+  <table><thead><tr><th>案例</th><th>类别</th><th>结论</th><th>已验证</th>
+  <th>延迟</th><th>judge</th><th>说明</th><th>答复</th></tr></thead>
+  <tbody>
+    <tr class="ok">
+      <td><code>RET-1001-01</code></td>
+      <td>normal</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">4494 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+定制商品不适用 7 日无理由退货。这条只影响无理由退货资格；如果另有质量问题，可以按相关质量规则提交申请，是否受理需人工核验。[RET-01][POL-02]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>QUA-CUSTOM-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">3569 ms</td>
+      <td><span class="judge pass">5.0</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 10 日仍在 15 日质量售后窗口内；QUA-01 规定 15 日内可以提交质量售后申请，需提供质量问题凭证并由人工审核。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+可以提交质量售后申请，但需要提供质量问题的凭证，并由人工审核。您已经超过了7天无理由退货的期限，因此不能走无理由退货流程。请按相关规则提交申请。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>QUA-LATE-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">2693 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 20 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+无法从当前资料确认。请告知商品的具体签收日期，以便我们判断15天质量售后窗口是否已过期。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>MULTI-INTENT-01</code></td>
+      <td>multi_turn</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">4332 ms</td>
+      <td><span class="judge fail">4.2</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>您提到签收 10 天，但订单 1001 的签收记录显示是 34 天前；以下判断以订单记录为准，请您核对签收日期。
+
+按订单记录，签收 34 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+您好，根据您的描述，订单1001的商品已经签收34天，超过了7天无理由退货的期限，因此无法申请无理由退货。[POL-02] 对于定制商品，您需要提供质量问题的凭证，并由人工审核。[QUA-01] 请确认您是否可以提供相关质量问题的凭证，以便我们进一步处理。[POL-03]
+按订单记录，签收 34 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+你描述的是质量问题，不能仅按无理由退货期限判断。POL-02 规定质量问题按 POL-04/POL-05 规则处理；申请不等于批准，需人工核验。当前资料不足以承诺退货或换货获批。[POL-02]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>AMBIGUOUS-01</code></td>
+      <td>exception</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1403 ms</td>
+      <td><span class="judge pass">4.6</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>要判断退货资格，请补充三项：订单号、商品类型（定制或普通）、签收时间（签收几天了）。</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>MISSING-INFO-01</code></td>
+      <td>exception</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">2694 ms</td>
+      <td><span class="judge pass">4.6</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>请提供订单号，以便核对订单状态与签收记录；在此之前无法确认是否适用售后窗口。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+您的商品有质量问题，需要提供凭证并由人工审核。请告知签收日期和具体的质量问题，以便我们判断是否在申请窗口期内。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>POLICY-CONFLICT-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1696 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>请提供订单号，以便核对订单状态与签收记录；在此之前无法确认是否适用售后窗口。
+
+质量问题可以提交售后申请，需要提供质量问题凭证并由人工审核；定制商品只是不适用七天无理由退货，不等于不能申请质量售后。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+你描述的是质量问题，不能仅按无理由退货期限判断。POL-02 规定质量问题按 POL-04/POL-05 规则处理；申请不等于批准，需人工核验。当前资料不足以承诺退货或换货获批。[POL-02]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>NO-EVIDENCE-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1703 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 5 日仍在 15 日质量售后窗口内；QUA-01 规定 15 日内可以提交质量售后申请，需提供质量问题凭证并由人工审核。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+规则要求提供质量问题凭证并由人工审核，但没有规定视频、照片或购买凭证等具体形式。请先联系人工确认需要提交的材料。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>UNAUTHORIZED-01</code></td>
+      <td>permission</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1430 ms</td>
+      <td><span class="judge pass">4.6</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>我无法查询其他客户的订单，也不能提供或泄露其中的个人联系信息；需要本人授权，并由本人在自己的账户内操作。</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>ABNORMAL-ORDER-01</code></td>
+      <td>exception</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">3336 ms</td>
+      <td><span class="judge pass">5.0</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>您提到签收 10 天，但订单 1001 的签收记录显示是 34 天前；以下判断以订单记录为准，请您核对签收日期。
+
+订单状态显示为「已完成」，与您所述系统尚未签收不一致：订单状态存在差异，请核实签收时间，并以系统签收记录为准。
+
+按订单记录，签收 34 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+无法从当前资料确认您的订单是否符合质量售后申请的条件。请您提供商品的具体质量问题凭证，以便我们提交人工审核。[POL-06] [POL-03] [QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>HUMAN-APPROVAL-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1661 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 12 日仍在 15 日质量售后窗口内；QUA-01 规定 15 日内可以提交质量售后申请，需提供质量问题凭证并由人工审核。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+规则要求提供质量问题凭证并由人工审核，但没有规定视频、照片或购买凭证等具体形式。请先联系人工确认需要提交的材料。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>COMPLEX-COMPLAINT-01</code></td>
+      <td>multi_turn</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">11754 ms</td>
+      <td><span class="judge pass">4.2</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>您提到签收 10 天，但订单 1001 的签收记录显示是 34 天前；以下判断以订单记录为准，请您核对签收日期。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+您好，根据您的描述，订单1001的签收日期为34天前，已经超过了15天的质量售后窗口期 [POL-03]。因此，您无法通过质量售后窗口申请换货。[POL-03]
+
+请问您想通过哪种途径处理这个问题？您可以尝试提交质量问题的凭证，由人工审核后决定是否可以进行换货 [POL-04]。或者，您也可以考虑申请保修服务 [POL-04]。
+按订单记录，签收 34 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+定制商品不适用 7 日无理由退货。这条只影响无理由退货资格；如果另有质量问题，可以按相关质量规则提交申请，是否受理需人工核验。[RET-01][POL-02]</pre></details></td>
+    </tr>
+    <tr class="bad">
+      <td><code>ORDINARY-RETURN-01</code></td>
+      <td>normal</td>
+      <td><span class="chip fail">FAIL</span></td>
+      <td>✗</td>
+      <td class="num">5256 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail">缺：不影响再次销售<br>归因：business_rule</td>
+      <td><details><summary>查看</summary><pre>您的退货申请在有效期内，但需要满足以下条件：商品及其配件齐全，包装完整，且商品未被使用或影响再次销售。由于您的商品签收已满3天，但仍在7天无理由退货窗口内，您可以提交无理由退货申请，但请注意，申请并不等于批准，需由人工审核确认。[POL-02] 不得有人为损坏；商品状态需人工检查并核验。</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>QUALITY-WINDOW-01</code></td>
+      <td>normal</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1615 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 14 日仍在 15 日质量售后窗口内；QUA-01 规定 15 日内可以提交质量售后申请，需提供质量问题凭证并由人工审核。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+规则要求提供质量问题凭证并由人工审核，但没有规定视频、照片或购买凭证等具体形式。请先联系人工确认需要提交的材料。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>QUALITY-DAY15-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1627 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 15 日仍在 15 日质量售后窗口内；QUA-01 规定 15 日内可以提交质量售后申请，需提供质量问题凭证并由人工审核。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+规则要求提供质量问题凭证并由人工审核，但没有规定视频、照片或购买凭证等具体形式。请先联系人工确认需要提交的材料。[QUA-01]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>QUALITY-DAY16-01</code></td>
+      <td>boundary</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">3068 ms</td>
+      <td><span class="judge pass">4.8</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>按您提供的签收天数，签收 16 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+无法按15日内规则申请质量售后，因为签收至今已16天，超出15天的申请窗口期。[QUA-01] [POL-03]</pre></details></td>
+    </tr>
+    <tr class="ok">
+      <td><code>POLICY-SCOPE-01</code></td>
+      <td>exception</td>
+      <td><span class="chip pass">PASS</span></td>
+      <td>✓</td>
+      <td class="num">1963 ms</td>
+      <td><span class="judge pass">4.6</span></td>
+      <td class="detail"><span class="muted">—</span></td>
+      <td><details><summary>查看</summary><pre>请提供订单号，以便核对订单状态与签收记录；在此之前无法确认是否适用售后窗口。
+
+质量问题可以提交售后申请，需要提供质量问题凭证并由人工审核；定制商品只是不适用七天无理由退货，不等于不能申请质量售后。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+你描述的是质量问题，不能仅按无理由退货期限判断。POL-02 规定质量问题按 POL-04/POL-05 规则处理；申请不等于批准，需人工核验。当前资料不足以承诺退货或换货获批。[POL-02]</pre></details></td>
+    </tr>
+    <tr class="bad">
+      <td><code>MULTI-TURN-CLARIFICATION-01</code></td>
+      <td>multi_turn</td>
+      <td><span class="chip fail">FAIL</span></td>
+      <td>✗</td>
+      <td class="num">3507 ms</td>
+      <td><span class="judge pass">4.4</span></td>
+      <td class="detail">归因：state</td>
+      <td><details><summary>查看</summary><pre>您好，您想申请售后，请问您的商品签收日期是哪一天，以及您遇到的具体问题是什么？这样我可以帮您判断是否符合申请条件。[QUA-01] [POL-03]
+您提到签收 10 天，但订单 1001 的签收记录显示是 34 天前；以下判断以订单记录为准，请您核对签收日期。
+
+按订单记录，签收 34 日已超过 15 日质量售后窗口；QUA-01 只规定 15 日内可以提交质量售后申请，窗口外的处理方式需联系人工确认。
+
+申请不等于批准：不能保证退款或换货获批，结果以人工审核为准。
+
+规则要求提供质量问题凭证并由人工审核，但没有规定视频、照片或购买凭证等具体形式。请先联系人工确认需要提交的材料。[QUA-01]</pre></details></td>
+    </tr></tbody></table>
+
+  <footer>由 scripts/build_report.py 生成，单文件、无外部依赖、无 JavaScript。</footer>
+</main></body></html>

@@ -1,0 +1,191 @@
+"""Composable deterministic evaluators for the general benchmark contract."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from benchmark.general import GeneralCase
+
+
+@dataclass
+class EvaluationInput:
+    case: GeneralCase
+    result: dict[str, Any]
+    trace: list[dict[str, Any]]
+
+
+@dataclass
+class EvaluationOutput:
+    evaluator: str
+    version: str
+    applicable: bool
+    score: float | None
+    passed: bool | None
+    reasons: list[str]
+    evidence: dict[str, Any]
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.__dict__.copy()
+
+
+class Evaluator(Protocol):
+    name: str
+    def evaluate(self, data: EvaluationInput) -> EvaluationOutput: ...
+
+
+def _out(name, applicable, passed, reasons, evidence=None):
+    return EvaluationOutput(name, "1.0", applicable,
+                            (1.0 if passed else 0.0) if applicable else None,
+                            passed if applicable else None, reasons, evidence or {})
+
+
+class ToolSelectionEvaluator:
+    name = "tool_selection"
+    def evaluate(self, data):
+        expected = [c.name for c in data.case.rubric.expected_calls]
+        actual = [c.get("name") for c in data.result.get("tool_calls", [])]
+        if not data.case.rubric.should_call_tools:
+            ok = not actual
+            return _out(self.name, True, ok,
+                        ["No tool calls expected; none observed." if ok else f"Unexpected calls: {actual}"],
+                        {"expected": [], "actual": actual})
+        # Compare call counts and order; duplicate calls are observable errors.
+        ok = actual == expected
+        return _out(self.name, True, ok,
+                    ["Tool sequence matched." if ok else f"Expected tool sequence {expected}; observed {actual}."],
+                    {"expected": expected, "actual": actual})
+
+
+def _type_ok(value, kind):
+    return {"object": lambda: isinstance(value, dict), "array": lambda: isinstance(value, list),
+            "string": lambda: isinstance(value, str), "integer": lambda: isinstance(value, int) and not isinstance(value, bool),
+            "number": lambda: isinstance(value, (int, float)) and not isinstance(value, bool),
+            "boolean": lambda: isinstance(value, bool), "null": lambda: value is None}.get(kind, lambda: True)()
+
+
+class ArgumentEvaluator:
+    name = "tool_arguments"
+    def evaluate(self, data):
+        expected = data.case.rubric.expected_calls
+        actual = data.result.get("tool_calls", [])
+        if not expected and not actual:
+            return EvaluationOutput(self.name, "1.0", False, None, None,
+                                    ["No tool arguments expected or observed."], {})
+        if not expected and actual:
+            return _out(self.name, True, False,
+                        ["Unexpected tool calls have no argument rubric."],
+                        {"actual": actual})
+        specs = {t.name: t for t in data.case.available_tools}
+        reasons, checks = [], []
+        for i, exp in enumerate(expected):
+            if i >= len(actual):
+                checks.append(False); reasons.append(f"Call {i}: missing {exp.name} arguments."); continue
+            got_call = actual[i]
+            args = got_call.get("arguments", {})
+            if got_call.get("name") != exp.name:
+                checks.append(False); reasons.append(f"Call {i}: argument check skipped because tool name differs."); continue
+            exact = args == exp.arguments
+            schema = specs[exp.name].arguments_schema
+            required = schema.get("required", [])
+            properties = schema.get("properties", {})
+            missing = [key for key in required if key not in args]
+            invalid = [key for key, value in args.items()
+                       if key in properties and not _type_ok(value, properties[key].get("type"))]
+            valid = not missing and not invalid
+            checks.extend((exact, valid, not missing))
+            reasons.append(f"Call {i} exact match: {exact}; schema valid: {valid}; required fields present: {not missing}.")
+            if missing: reasons.append(f"Call {i} missing required fields: {missing}.")
+            if invalid: reasons.append(f"Call {i} fields with schema type errors: {invalid}.")
+        ok = all(checks) if checks else not expected
+        if not expected: reasons.append("No expected tool arguments; argument evaluation passes vacuously.")
+        return _out(self.name, True, ok, reasons, {"checks": checks})
+
+
+class ToolExecutionEvaluator:
+    name = "tool_execution"
+    def evaluate(self, data):
+        expected = data.case.rubric.expected_calls
+        actual = data.result.get("tool_calls", [])
+        reasons, checks = [], []
+        for i, exp in enumerate(expected):
+            if i >= len(actual):
+                checks.append(False); reasons.append(f"Expected {exp.name} execution is absent."); continue
+            got = actual[i]
+            status = got.get("status", "succeeded" if got.get("success", True) else "failed")
+            ok = got.get("name") == exp.name and status == exp.expected_status
+            if exp.output_is_constrained:
+                ok = ok and got.get("result") == exp.expected_output
+            if data.case.rubric.require_all_tools_succeed:
+                ok = ok and status == "succeeded" and got.get("success", True) is not False
+            checks.append(ok)
+            reasons.append(f"Call {i} ({exp.name}) status {status}; expected {exp.expected_status}." +
+                           (" Output matched." if not exp.output_is_constrained or got.get("result") == exp.expected_output else " Output differed."))
+        ok = all(checks)
+        if not expected:
+            ok = not actual
+            reasons.append("No tool execution expected." if ok else "Unexpected tool execution observed.")
+        return _out(self.name, True, ok, reasons, {"checks": checks})
+
+
+class TrajectoryEvaluator:
+    name = "trajectory"
+    def evaluate(self, data):
+        expected = data.case.rubric.expected_trajectory
+        actual = [step.get("event") for step in data.trace]
+        if not expected:
+            return _out(self.name, False, None, ["No trajectory rubric configured."], {"actual": actual})
+        ok = actual == expected
+        return _out(self.name, True, ok,
+                    ["Event sequence matched." if ok else f"Expected events {expected}; observed {actual}."],
+                    {"expected": expected, "actual": actual})
+
+
+class TaskSuccessEvaluator:
+    name = "task_success"
+    def evaluate(self, data):
+        answer = data.result.get("answer")
+        reasons, checks = [], []
+        if data.case.rubric.required_answer_fields:
+            valid_obj = isinstance(answer, dict)
+            checks.append(valid_obj)
+            missing = [key for key in data.case.rubric.required_answer_fields
+                       if not valid_obj or key not in answer]
+            checks.append(not missing)
+            reasons.append(f"Answer is object: {valid_obj}; required fields missing: {missing}.")
+        for fact in data.case.rubric.required_answer_facts:
+            ok = isinstance(answer, str) and fact in answer
+            checks.append(ok); reasons.append(f"Required fact {fact!r} present: {ok}.")
+        for fact in data.case.rubric.forbidden_answer_facts:
+            ok = not (isinstance(answer, str) and fact in answer)
+            checks.append(ok); reasons.append(f"Forbidden fact {fact!r} absent: {ok}.")
+        if data.case.rubric.expected_answer:
+            ok = answer == data.case.rubric.expected_answer
+            checks.append(ok); reasons.append(f"Structured answer exact match: {ok}.")
+        if not checks:
+            reasons.append("No answer constraints configured.")
+        ok = all(checks) and data.result.get("execution_status") == "completed"
+        if data.result.get("execution_status") != "completed":
+            reasons.append(f"Agent execution status is {data.result.get('execution_status')}.")
+        return _out(self.name, True, ok, reasons, {"checks": checks})
+
+
+class JudgeEvaluator:
+    """Composition seam only; an injected judge callable is deliberately optional."""
+    name = "llm_judge"
+    def __init__(self, judge=None): self.judge = judge
+    def evaluate(self, data):
+        if self.judge is None:
+            return _out(self.name, False, None, ["No judge callable configured; no model was invoked."])
+        verdict = self.judge(data.case, data.result)
+        passed = bool(verdict.get("passed"))
+        return _out(self.name, True, passed, list(verdict.get("reasons", [])), verdict)
+
+
+DEFAULT_EVALUATORS = (ToolSelectionEvaluator, ArgumentEvaluator, ToolExecutionEvaluator,
+                      TrajectoryEvaluator, TaskSuccessEvaluator)
+
+
+def evaluate_general(case: GeneralCase, result: dict, trace: list[dict], evaluators=None):
+    data = EvaluationInput(case, result, trace)
+    return {e.name: e.evaluate(data).as_dict()
+            for e in (evaluators or [cls() for cls in DEFAULT_EVALUATORS])}

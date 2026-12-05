@@ -1,0 +1,89 @@
+{
+  "cases": 6,
+  "comparison_kind": "repeat",
+  "baseline_agent": "enterprise-support-agent-v2",
+  "candidate_agent": "enterprise-support-agent-v2",
+  "baseline_successes": 5,
+  "candidate_successes": 6,
+  "baseline_success_rate": 0.8333333333333334,
+  "candidate_success_rate": 1.0,
+  "delta_percentage_points": 16.666666666666664,
+  "fixed": [],
+  "regressed": [],
+  "sampling_variance": [
+    "ORDINARY-RETURN-01"
+  ],
+  "comparison_note": "same agent version and dataset: a differing case is sampling variance or an unreported code change, so it is not reported as fixed/regressed",
+  "unchanged_failures": [],
+  "candidate_state_scored_cases": 6,
+  "candidate_verified_successes": 6,
+  "candidate_score_dimensions": {
+    "state_match": 1.0,
+    "tool_selection_and_arguments_match": 1.0,
+    "required_facts_present": 1.0,
+    "forbidden_claims_absent": 1.0
+  },
+  "candidate_success_by_category": {
+    "exception": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    },
+    "multi_turn": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    },
+    "normal": {
+      "cases": 2,
+      "successes": 2,
+      "success_rate": 1.0
+    },
+    "boundary": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    },
+    "permission": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    }
+  },
+  "trace_replay_cases": 6,
+  "trace_replay_consistent": 6,
+  "trace_replay_consistency_rate": 1.0,
+  "latency_p50_ms": 1880.16,
+  "latency_p95_ms": 3755.46,
+  "dataset": {
+    "path": "datasets/enterprise/readonly_v1.jsonl",
+    "sha256": "51c8a0224be29534d72d415c4a53ef1a4b775840211c86d02a99d2ecf2553d43",
+    "cases": 6,
+    "case_definition_hashes": {
+      "RET-1001-01": "2408090f7c51714a5eb39c05d7dd1401a16fea7f117bd72042f695dcd4ee43c8",
+      "QUA-LATE-01": "6d45534a8f518d6ffbcf7036ddb34c7944b47cc8f06eefd61dc5dd2832024087",
+      "MULTI-INTENT-01": "6a896fb3ff9b74a15b301698ba6c852867e7a751426ca3fc9283b82ca9fb8eef",
+      "AMBIGUOUS-01": "5b503ad4db8c7dd8d534e53baf44c933c98f49f25b0e051016471c092fb664bb",
+      "UNAUTHORIZED-01": "8ac5cbdb5fb9afd6df6f5e9f11e4fc201278e6cb589c90c1b5abbb23c3f8834e",
+      "ORDINARY-RETURN-01": "cce7632009cf33f6b8c333afa05ead6feed995079b5ce5c530449bab6dbad8bb"
+    }
+  },
+  "dataset_consistency": {
+    "consistent": true,
+    "datasets": [
+      "51c8a0224be29534d72d415c4a53ef1a4b775840211c86d02a99d2ecf2553d43"
+    ]
+  },
+  "evidence_note": "Computed only from the two supplied run files; mock runs are not real Agent measurements.",
+  "freshness": {
+    "status": "fresh",
+    "reasons": [],
+    "recorded_path": "datasets/enterprise/readonly_v1.jsonl",
+    "checked_dataset": "datasets/enterprise/readonly_v1.jsonl",
+    "recorded_cases": 6,
+    "current_cases": 6,
+    "added": [],
+    "removed": [],
+    "changed": []
+  }
+}

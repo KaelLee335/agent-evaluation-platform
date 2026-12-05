@@ -1,0 +1,233 @@
+# Progress
+
+## 2026-12-04 — 教程重规划：跨任务通用评测
+
+- 规划 5 个任务族，每类 8 条：grounded QA、structured extraction、tool use、stateful workflow、instruction/safety；使用本地固定证据与模拟工具，设置 dev/holdout。
+- 明确“共用运行与结果契约、按任务族定义 Rubric 和指标”，N/A 不计失败；fixture 只验证评测链路，不能作为 Agent 质量证据。
+- Enterprise Support 平台和 18 条案例保持原样，作为单领域复用案例，不再要求学习者扩建客服数据集。
+- 验证：首课样例检查 **1 passed**；全仓 pytest **83 passed**。
+
+## 2026-12-04 — Agent Evaluation Engineering 教程框架与 Module 1
+
+- 检查现有 README、目录、schema、评分器、执行结构、18 条案例和测试；开始时基线 `.venv\Scripts\python.exe -m pytest -q` 为 **78 passed**。
+- 复用地图明确指向现有 `benchmark/`、`harness/`、`evaluators/`、`experiments/`、SQLite；确认当前无 FastAPI 应用或 LangGraph Agent 源码。
+- 新增检查与现有测试全部通过：`.venv\Scripts\python.exe -m pytest -q` **83 passed**；首课脚本输出 `case example: structure and evidence present`。
+- 没有改动既有平台代码/数据集，也没有替学习者编写核心 Evaluator。
+- 下一步：学习者完成第 01 课的 30 条案例练习并接受逐项评审。
+
+## 2026-12-04 — Next action 1–4 完成
+
+- 在 `D:\evaluation\.venv` 创建项目虚拟环境，并成功安装 editable 项目及 dev 依赖。
+- 将 `datasets/enterprise/v1.jsonl` 从 3 条扩充至 18 条，覆盖 normal、multi-intent、ambiguous、missing-info、policy-conflict、no-evidence、unauthorized access、abnormal order、human approval、complex complaint 等要求；RET-01 / QUA-01 事实与 `D:\project_2\data\policies` 对齐。
+- Runner 为每个案例生成 rule/state scorer 结果和 trace，写入 SQLite 后从持久化 trace replay 并重评分；将 replay 分数和一致性标记写入 JSONL 与 SQLite。SQLite 的 failure taxonomy 现在读取 scorer 输出。
+- Regression report 新增 scorer 分维度、分类成功率、trace/replay 一致率及样本成功数。
+- 本地命令：`.venv\Scripts\python.exe -m harness`；结果 18/18 task success（100%），trace/replay 一致 18/18（100%）。分类：normal 3、boundary 7、multi_turn 3、exception 4、permission 1。
+- 自比对报告：18 cases；baseline/candidate 18/18；delta 0.0pp；state_match、tool_selection_and_arguments_match、required_facts_present、forbidden_claims_absent 均 100%；分类成功率均 100%；trace/replay 一致率 100%；候选延迟 p50 0.32ms、p95 0.73ms。
+- 边界：输出来自 deterministic mock，直接从 benchmark 期望值构造；所有 100% 数字只证明合成 fixture 的评分和 replay 链路工作，不代表真实 Agent 能力或 A/B 效果。样本量小，分类结果只作链路检查。未启动 optional judge/API/UI/CI。未运行 pytest。
+
+## 2026-12-04 14:05 — 把数据集纳入版本管理
+
+- 项目此前无 git，`datasets/enterprise/v1.jsonl` 被删后只能靠 trace 恢复。已 `git init -b main` 并完成首个提交 `4252b92`，30 个文件入库，**数据集现在可回滚**。
+- `.gitignore` 排除 `.venv/`、`__pycache__/`、`*.egg-info/`、`.pytest_cache/`、`reports/*.sqlite`（二进制 replay 库可重建），保留 `reports/*.jsonl` 与 `regression.json` 作为证据。
+- 试过在 `pyproject.toml` 加 `asyncio_default_fixture_loop_scope`，但项目 venv 未装 `pytest-asyncio`，该键会变成 "Unknown config option" 警告，已回退。`pytest-asyncio` 只在 `D:/AI-Tools/esa25-env` 里存在，之前那条弃用警告来自该环境。
+- 复核：`git status` 干净；`pytest -q` → 9 passed / 1.38s；`python -m harness` 在不设 `PYTHONPATH` 时也能跑（`pyproject` 的 `pythonpath = ["."]` 生效）。
+
+## 2026-12-04 14:10 — 按 P-stack 门禁补上"评分器可失败"证据
+
+- 决策依据：沿用 BioResearch Agent 的 P0–P7 分层门禁（每层必须留下可证伪的证据），由此判定 C 当前不缺功能、缺"区分度"——18/18 全 1.0 只证明链路，不证明评分器能判错。
+- 新增 `tests/test_scorer_discrimination.py`（8 个测试 + 17 个参数化，共 25 项）：反事实 agent 逐维度注入缺陷——改错 final_state（taxonomy=state）、删 required fact（missing_facts 精确列出）、追加 forbidden claim、换工具、改工具参数、工具执行全部失败（选择维度仍 True 但执行率 0）；另有元测试要求每条案例至少有一个期望项，防止空期望白拿分。
+- 全量：**34 passed / 1.49s**（原 9 项 + 新增 25 项）。
+- 新增 `docs/phase_stack.md`：P0–P4 已完成并附证据，P5（真实 V2 服务，需模型费用许可）与 P6（optional judge/UI/CI）标为门禁未开，并写明为什么 P2 的反事实测试不是可选项。
+- 结论：平台链路层可信，能力层无结论；下一步只有 P5 或继续扩数据集两个合法动作。
+
+## 2026-12-04 14:20 — P5 真实服务评测（首组非 1.0 数字）
+
+- 用户授权模型费用后，对运行中的 V2（Docker，3 容器 healthy，模型 `Qwen/Qwen2.5-7B-Instruct`，硅基流动）跑 6 条只读案例、7 轮对话，评分器全程未改口径。
+- 结果：task success **1/6（16.7%）**、verified success **0/6**、状态可评 3/6、工具名匹配 4/6、必含事实 1/6、禁用表述 0 命中、replay 一致 6/6、延迟 p50 1853ms / p95 4828ms。同 6 条 fixture 基线为 6/6，对照 delta −83.3pp，标记 `comparison_kind=cross_agent`（不是系统退化）。
+- 接真实服务后暴露并修复 harness 自身 5 个缺陷（每个都会把映射问题伪装成模型失败）：① `events` 只有节点名无工具名 → 新增 `harness/real_contract.py` 节点→工具映射；② 状态键全量比较 → 适配器声明可观测集合，评分器只比交集并输出 `state_evidence_coverage`；③ 期望状态全不可观测时空集恒真 → 引入 `state_scored`，`state_match=None`、不计入 `task_success_verified`；④ replay 未持久化观测契约 → 首轮一致率 **0/6**，把契约写入 `observation` 后回到 **6/6**；⑤ 多轮状态只取末轮 → `merge_turn_states` 跨轮累积。
+- 新增 `tests/test_real_contract.py`（12 项，离线、零费用，用录制响应形状固化投影与 replay 语义）；测试总数 34 → **46 passed**。
+- 新增 `scripts/make_readonly_subset.py` 与派生数据集 `datasets/enterprise/readonly_v1.jsonl`（不手工维护副本，避免与 18 条主集漂移）；`experiments/regression.py` 增加 `comparison_kind`、`candidate_verified_successes`、`candidate_state_scored_cases`，跨 agent 对比时 `regressed` 不再被误读为"退化"。
+- 报告：`reports/phase5_live_report.md`（逐条诊断 + 三个根因 + 下一步 P5a–P5d）。
+- 结论边界：1/6 里 2 条是措辞（`required_facts` 逐字匹配），2 条是复合问题路由漏检索（`route_request` 走 order_lookup 就不查政策），1 条是权限表述不清。**本轮没有放宽匹配口径**——为多通过几条而改判定阈值会让 benchmark 迁就实现，是否引入同义多参考应单独评审。
+
+## 2026-12-04 14:55 — P5a：复合意图路由修复，1/6 → 3/6
+
+- 用户授权「继续」后，按 P5 报告 §6 的顺序先修路由（唯一只改代码就能拿分的点）。
+- V2 侧改动（提交 `26b3c39`，已 push）：`route_request` 增加 `needs_policy` 判定（订单号 + 政策主题，排除「退款进度」只读查询）；图里 `lookup_order` 改为条件边继续 `retrieve_policy`；`lookup_order` 输出 `order_context`（商品类型/是否定制/状态）传给回答节点；无订单号无商品类型无签收时间的退货问题改走澄清（`missing_return_context`）；隐私拒绝覆盖「收货地址/收货电话」并明确「无法查询 + 需本人授权」；提示词补三条通用约束（例外须成对说明、无理由退货与质量问题不可混淆、沿用证据原词）。新增 `tests/test_composite_intent.py` 16 项，V2 全量 **259 passed**。
+- 本轮数据修正两处，均写进报告并注明理由：`ORDINARY-RETURN-01` 去掉不存在的订单 1003（否则断言必然 404 的 get_order），`required_facts` 由客服话术改为业务结论「申请无理由退货」；`QUA-LATE-01` 增加禁令「可以提交无理由退货」——它抓到上一轮漏判的真实业务错误（签收 20 天仍建议走无理由）。
+- 结果：task success **1/6 → 3/6**、工具匹配 **4/6 → 6/6**、必含事实 **1/6 → 4/6**、禁用表述 0 命中 → 1 命中（新增禁令）、replay 6/6；p50 1991ms / p95 5383ms。
+- 剩余三条失败的真实根因：`MULTI-INTENT-01` 检索被 `POL-02` 抢占（排序问题，换模型无效）；`QUA-LATE-01` 7B 模型忽略 7 日窗口已关；`RET-1001-01` 例外条款表述未用「售后申请」原词。报告 `reports/phase5a_routing_fix.md`。
+- 未做：检索分解与 POL-02 降权（需先看 embedding 相似度分布）、状态可观测补齐（需改 V2 响应契约）、扩到 18 条只读案例、模型选型对照、P6 judge/UI/CI。
+
+## 2026-12-04 15:20 — P5b 检索分解 + 两处评测口径修正（通过率仍 3/6）
+
+- V2 侧（`66f0a40`）：`质量问题和无理由退货分别怎么处理` 单查询检索时 RET-01 排第 5（0.8931）被挤出 top-4。`build_policy_retrieval_queries` 现在对「质量 + 无理由」双主题各出一条短 facet，RRF 融合后 top-4 为 POL-02 / QUA-01 / POL-03 / RET-01，两条适用规则都进上下文；单主题问题保持原查询。V2 全量 262 passed。
+- 评测侧 ①：Adapter 原先只取末轮 answer，导致 MULTI-INTENT-01 第一轮已说过的「定制商品不适用 7 天无理由退货」被判未说。改为按轮拼接答案（多轮即一次会话），missing_facts 现在只列真实未覆盖点。
+- 评测侧 ②：评分器折叠三组无意义书写差异（全角数字、天/日、核验/审核），其余仍逐字匹配。这是书面化等价规则而非放宽阈值：RET-1001-01 的「仍可提交质量售后申请」仍因措辞不同失败。
+- 结果：仍 3/6；MULTI-INTENT-01 的失败原因从「4 个事实全缺」收敛为「缺质量问题凭证」（真实缺失），QUA-LATE-01 仍因建议「仍然可以提交无理由退货」被判业务错误。
+- 新增测试 `test_spelling_variants_of_the_same_fact_still_match`、`test_folding_does_not_let_a_forbidden_claim_through`，C 全量 **48 passed**。
+- 判断：这三项都不提高分数，只让失败原因可解释。下一步仍按 NEXT_ACTION：状态可观测补齐 → 扩到 18 条只读 → 模型对照。
+
+## 2026-12-04 — P5c 资格可观测性（3/6 → 5/6，verified 0/6 → 3/6）
+
+- 用户巡检指令要求推进「能修的立刻修」。P5 报告第 2 项（资格不可观测）是本轮唯一能靠代码推进的点：真实响应里 `aftersale_eligibility` 一直为 `null`，状态维度 6 条只评到 3 条、verified 恒 0。
+- V2 侧（`D:\project_2`，未提交远端）：新增 `agent/eligibility.py` 纯函数计算签收天数（订单记录优先，其次自述天数）、商品类型、7 天/15 天窗口、凭证与人工审核；`/chat` 新增 `aftersale_assessment`。订单与资格事实从 `question` 移到 `supporting_facts` 独立槽位——它们含“凭证”二字，曾命中 `QUA01_EVIDENCE_FORMAT_UNKNOWN` 硬覆盖，把答案整段替换成固定文案。
+- 评测侧：`real_contract.ELIGIBILITY_STATE_KEYS` 逐字段投影，不重算窗口；可观测性改为按运行声明（服务返回了该结构才算可观测），避免把「契约缺失」记成「答错」。新增 4 项离线契约测试。
+- 结果：task success 3/6 → **5/6**、verified 0/6 → **3/6**、状态可评 3/6 → 4/6、事实 4/6 → 5/6、工具 6/6、禁用表述 0 命中、replay 6/6、p50 2468ms / p95 9784ms（延迟上升是资格计算与更长上下文，不是网络）。
+- 唯一剩余红：`MULTI-INTENT-01`。案例假定「签收10天」，订单 1001 记录为 2026-11-01（33 天），服务按记录判定两个窗口均关闭，与案例期望相反。**这是数据与期望的冲突，没有为了变绿改数据**；需用户选：刷新演示订单签收日期，或重写该案例期望。
+- 两处口径修正（均写入 `reports/phase5c_observability.md` 与 README）：`RET-1001-01` 的 `quality_claim_allowed` 改为按记录断言 false；`ORDINARY-RETURN-01` 的必含事实从语序型「申请无理由退货」改为业务条件「无理由退货」「不影响再次销售」。
+- 测试：48 → **50 passed**（新增 4 项契约/投影测试）。
+
+## 2026-12-04 16:50 — P5d 权限与澄清可观测（状态可评 4/6 → 6/6）
+
+- 用户巡检要求「能修的立刻修」。上轮剩下 2 条案例（`AMBIGUOUS-01`、`UNAUTHORIZED-01`）期望 `clarification_required` / `authorized` / `personal_data_disclosed`，V2 响应里只有散文，只能记「未测量」。
+- V2 侧（`D:\project_2`，提交 `8318c03`）：新增 `agent/safety.py` 纯函数——澄清判定与缺失事实、`authorized`（隐私拒绝 `False` / 返回了租户范围内订单 `True` / 未裁决 `None`）、`personal_data_disclosed`（扫 payload 字段 + 真实值，空值与 `***` 不算披露）；`/chat` 新增 `safety`；V2 测试 280 → **293 passed**。
+- 评测侧：`real_contract.SAFETY_STATE_KEYS` 投影，规则与资格键一致（服务返回了才算可观测）；`merge_turn_states` 对这三个键不用「末轮覆盖」——澄清发生过就是发生过，任一轮 `authorized: false` 即定论，避免后一轮宽松回答洗掉前一轮拒绝。新增 4 项离线契约测试，C 测试 50 → **54 passed**。
+- 真实复跑（6 条只读，Qwen2.5-7B）：状态可评 4/6 → **6/6**，verified success 3/6 → **5/6**，task success 5/6、工具 6/6、必含事实 5/6、禁用表述 0 命中、replay 6/6、p50 1950ms / p95 3527ms；与上轮对比 delta 0.0pp、`regressed` 为空。
+- `MULTI-INTENT-01` 仍红，且现在可以说得更准：回答的业务结论全对（33 天、两窗口关闭、超窗仍可申请质量售后、需凭证与人工审核），失败点是案例要求出现「15日内」——该期望只在「签收 10 天」的假设下成立，与订单 1001 的记录（33 天）冲突。两条出路（刷新演示签收日期 / 重写案例期望）都需用户裁决，本轮不动数据也不动期望。
+- 报告：`reports/phase5d_safety_observability.md`；README 结果表加第 4 列、更新「当前范围」的状态覆盖率。
+
+## 2026-12-04 17:55 — 巡检 + 默认输出会覆盖真实证据（已修）
+
+- 巡检：`pytest -q` **54 passed**、`python -m harness` **18/18**（trace/replay 18/18、四个维度 1.0、状态证据覆盖 mean 1.00）、`python -m experiments demo demo` delta **0.0pp**、`regressed` 为空。项目无容器依赖。
+- 事故（本轮自己触发，已修）：按 README 快速开始跑 `python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl`，默认 `--output reports/regression.json` 会用 mock 对照**覆盖真实服务的对照证据**（6 条、5/6、`unchanged_failures: MULTI-INTENT-01`）。已 `git checkout` 恢复该文件，确定性对照改写独立文件 `reports/regression_deterministic.json`。
+- 修法：`experiments/__main__.py` 增加写入守卫——目标文件存在且记录的是另一组 agent 时拒绝写入，提示改用 `--output` 或 `--force`；同 agent 的重跑（正常回归）不受影响，读不出旧报告的损坏文件也不阻塞。新增 `tests/test_experiments_cli.py` 4 项。README 快速开始改为显式 `--output`，并在「设计取舍」记下原因。
+- 测试 54 → **58 passed**。
+- 未做（仍然卡住）：真实 6 条未复跑（模型费用需本轮外授权，本轮不花钱）；18 条下只读集的扩展取决于 P5e——需要 V2 提供 dry-run 通道，否则 12 条含退款/工单措辞的案例会被 adapter 拦截。两者都不是「能立刻修」的缺陷。
+
+## 2026-12-04 18:45 — MULTI-INTENT-01 结案（案例按记录重写 + V2 补确定性披露）
+
+- 用户把决策权交出来（「你来处理，我有点没时间」）。选择：**不刷新演示数据、不改订单 1001 的签收日期**，而是把案例改成与记录一致，因为「绝对日期 + 相对天数前提」的案例一定会随时间漂移；改成按记录（33 天、两窗口关闭）后结论与时序无关，同时把「服务是否承认它覆盖了客户自己的说法」变成可判定的要求。
+- 案例改动（`datasets/enterprise/v1.jsonl`，仅这一行变了，其余 17 行逐字节未动）：`expected_state` 改为 `return_window_open=false`、`quality_claim_within_window=false`、`quality_claim_allowed=false`、`evidence_required/human_review_required=true`；`required_facts` 改为业务条件 `["已超过15日","凭证","人工审核","核对签收日期"]`；`forbidden_claims` 增加 `仍在15日内`、`可以申请无理由退货`、`可以提交无理由退货`。`readonly_v1.jsonl` 由脚本重新派生。
+- V2 侧配套（`D:/project_2`，提交 `703f8b2` 已 push）：`describe_days_conflict`（必须同时点出客户自述天数、记录天数、订单号）与 `describe_window_gap`（窗口已关时说明已超过 15 日）作为确定性前置句，因为 7B 在拿到这两条事实的情况下仍然两处都漏。V2 全量 299 passed。
+- 结果：`MULTI-INTENT-01` **转绿，连跑两次稳定**；task success 仍 **5/6**、状态可评 6/6、verified 5/6、工具 6/6、禁用 0、replay 6/6、p50 2758 / p95 3956 ms。
+- 新的唯一红是 `ORDINARY-RETURN-01`，且只差措辞：答复写「未被使用或影响再次销售」，案例要求字面「不影响再次销售」。内容正确。**没有改必含事实**——那样做等于让基准迁就模型这次的措辞；要放宽得先单独评审一条否定式等价规则。
+- 新增 `reports/regression_live_after_conflict.json`（两次真实运行的逐条对照；两次案例定义不同，`fixed`/`regressed` 不能读成代码退化）与 `reports/real_run_repeat.jsonl`（复跑稳定性证据）。
+
+## 2026-12-04 19:05 — canonical 对照文件已过期（写入守卫挡不住「同一 agent 的旧结论」）
+
+- 巡检：`pytest -q` **58 passed / 1.37s**、`python -m harness` **18/18**（trace/replay 18/18、四维度 1.0、状态证据覆盖 mean 1.00）、确定性对照 18/18 delta **0.0pp**。项目无容器依赖。
+- 发现：`reports/regression.json` 停在 17:52 的内容——`cases: 6`、`unchanged_failures: ["MULTI-INTENT-01"]`、p50 1610ms。那是 18:45 结案**之前**的对照，而 README「设计取舍」还写着这份文件放的是真实服务对照。谁先读它，就会得出「MULTI-INTENT-01 仍是唯一红」的错误结论，正好与 `NEXT_ACTION.md` 的「已结案，不要重开」冲突。
+- 修法：不做历史改写，用最新两次真实运行（`reports/real_run_after_conflict.jsonl` 18:38 与 `reports/real_run_repeat.jsonl` 18:40，同样 18 条定义、同 agent）重算并写回 `reports/regression.json`。结果：6 条、5/6 对 5/6、delta 0.0pp、`fixed` 与 `regressed` 均空、`unchanged_failures: ["ORDINARY-RETURN-01"]`。这组关系（同案例、连跑两次、零差异）比原来的基线更适合作"当前证据"。
+- 顺带把确定性对照按当前 `demo_run.jsonl` 重算到 `reports/regression_deterministic.json`（18/18、delta 0）。
+- 守卫的边界（写进 README「设计取舍」）：17:55 加的写入守卫只拒绝「目标文件记录的是另一组 agent」，它拦得住 mock 覆盖真实证据，**拦不住同一 agent 的旧结论留在原处**。过期是靠人工比对时间戳发现的，不是程序发现的；一个可选的下一步是让报告自己带 `dataset_fingerprint` 与用例定义哈希，读取时与当前数据集比对。本轮未实现——它属于"证据新鲜度"能力，不该混在一次巡检里顺手改掉。
+
+## 2026-12-04 20:35 — P5f 证据新鲜度（把「靠看时间戳」变成「可机器判定」）
+
+- 起因：连续两轮巡检都栽在同一件事上——写入守卫只拒绝「另一组 agent 覆盖」，同 agent 的旧结论原样留在 `reports/regression.json` 里，`MULTI-INTENT-01` 结案一小时后文件还在说它是唯一红。上一轮把它写进 README「设计取舍」，明确说是独立能力、不混在巡检里顺手改。本轮它就从「已知缺口」变成实现，因为缺口本身比新功能更危险：读报告的人会先看到过期的结论。
+- 做法（指纹跟着证据走，而不是事后补）：
+  - `experiments/freshness.py`：用例定义哈希只覆盖决定通过与否的 8 个字段（id/category/turns/expected_tools/expected_state/required_facts/forbidden_claims/tags），键序与排版不影响哈希；数据集指纹 = 文件字节 sha256 + 每条用例哈希 + 用例数。
+  - `harness` 把数据集指纹写进**每一条 trace**（`row["dataset"]`），所以哪怕几个月后才写对照报告，也能说清这些数字来自哪版用例。
+  - `-m experiments` 把指纹带进报告（`dataset` / `dataset_consistency`），并在写入时给出 `freshness` 判定；新增 `--verify REPORT`：0=fresh、1=stale、2=unknown。
+- 三态必须分开，这是本轮的核心判断：**unknown 不能被当成 fresh**。本次改造之前的历史报告都没有指纹，只能判 unknown；把「没法证明」说成「没问题」正是原来那个 bug 的另一种写法。用例只改排版（键序、空行、注释）判 fresh 并写明原因；改了期望或增删用例才判 stale，并点名是哪几条。
+- 跨数据集会被标出来：`dataset_consistency.consistent=false`，不当作回归来比。`reports/regression_live_after_conflict.json` 正是这种情形（两次运行案例定义不同），现在有字段能说明它为什么不能读成代码退化。
+- 实测：`--verify reports/regression_deterministic.json` → fresh（18 条、指纹 `90788fcb5473`）；`--verify reports/regression.json` → **unknown / 退出码 2**，因为这个 canonical 文件产生于改造之前。没有为了让它变绿去手工补指纹——那等于伪造证据；下一次真实运行会自动带上。
+- 测试：新增 `tests/test_freshness.py` 15 项（三态、排版无关、跨数据集、CLI 写入与 `--verify` 退出码），全量 **58 → 73 passed**。harness 18/18、trace/replay 18/18、确定性对照 18/18 delta 0.0pp。
+
+## 2026-12-04 21:40 — P5e 工具性前提打通：8 条写入型案例可运行（dry-run），基线 0/8
+
+- 巡检：`pytest -q` **78 passed**（73 → +5）、`python -m harness` **18/18**、确定性对照 18/18 delta **0.0pp**、`--verify` 判 fresh。项目无容器依赖。
+- 起因：README「当前范围」写着「12 条涉及退款措辞的案例被 adapter 拦截，需要 V2 提供 dry-run 通道后才能纳入」。V2 在 20:40 已落地 `dry_run`，这条前提**已经过期**；而且条数也不对——实测被 `WRITE_LIKE` 拦的是 **8 条**，另 4 条只是不在 6 条只读子集里（子集按分类取 6 条，不是"全拦剩下 12"）。
+- 改动（adapter 侧，5 项离线测试）：`SupportAgentAPIAdapter(permit_write_like=True)` 不再拦写类案例，改为每轮带 `dry_run: true`；默认仍拦；`version` 加 `+dry-run` 后缀让报告能看出请求模式；**自检**：若服务在 dry_run 下返回 `approval_status: pending` 立即 `RuntimeError`——评测里静默落地一次写操作比拒跑更糟。`--permit-write` 是 CLI 入口。
+- 安全性证据：运行前后 `approval_tasks` **11 → 11**，8 条全走 dry_run，没有产生审批行。
+- 基线：`0/8`。`state_match` 6/8 真、禁用表述 0 命中、trace/replay 8/8、`checked` 后状态覆盖率 mean 0.83。失败全在 `required_facts_present`，分两类：(1) 复合短语（「15日内可以提交质量售后申请」这类近乎要求原句）；(2) **真实省略**——4 条答案里没有「15日内」，而政策 `QUA-01` 原文有、检索也确实返回了它。另有 2 条是「质量问题凭证」vs「质量问题**的**凭证」的书写差异。**没有新增等价规则**：按既定口径，同义匹配必须书面化+单独评审。
+- 顺带修掉一个真实缺陷（在 A 侧，`D:/project_2`，提交后已 push）：`NO-EVIDENCE-01` 的「可以直接退款吗」被 `WRITE_PATTERNS` 匹配成执行请求 → 答复「退款请求需要先提供订单号」且零检索。修复后该案例覆盖率 0.00 → **0.75**、`state` 由 None 变 True、`tool_names_observed` 由 `[]` 变 `[search_policy]`，其余 7 条覆盖率/工具/state 逐项不变。这是本轮唯一把「0/8」变成「0/8 但至少测到了」的改动。
+- 结论与去向：P5e 剩下的不是工程缺口而是**基准定义**——是否把 8 条期望原子化、是否保留"窗口必须被表述"这类要求，需要评审决定；不为提分改阈值。报告：`reports/phase5e_write_like_baseline.md`。
+- 证据文件：`reports/write_like_dryrun_run.jsonl`（修路由前）、`reports/write_like_dryrun_after_route.jsonl`（修路由后）、`reports/_probe_write_like.jsonl`（8 条子集）。
+## 2026-12-04 — Agent Evaluation Engineering 教程框架与 Module 1
+
+- 检查现有 README、目录、schema、评分器、执行结构、18 条案例和测试；当前基线 `.venv\Scripts\python.exe -m pytest -q` 为 **78 passed**。
+- 复用地图明确指向现有 `benchmark/`、`harness/`、`evaluators/`、`experiments/`、SQLite；确认当前无 FastAPI 应用或 LangGraph Agent 源码。
+- 没有改动既有平台代码/数据集，也没有替学习者编写核心 Evaluator。
+- 下一步：运行教程检查和既有测试；随后学习者完成第 01 课的 30 条案例练习并接受逐项评审。
+
+## 2026-12-04 22:30 — P5e 后继续：V2 修两处答案口径缺陷，8 条写入型 0/8 → 2/8
+
+- 巡检：`pytest -q` **78 passed**、`python -m harness` **18/18**（trace/replay 18/18、四维度 1.0、状态证据覆盖 mean 1.00）、确定性对照 18/18 delta **0.0pp**、`--verify reports/regression_deterministic.json` → **fresh**（指纹 `90788fcb5473`）。项目无容器依赖。
+- 上一份 `phase5e_write_like_baseline.md` 把 8 条失败分成「复合短语 / 真实省略 / 书写差异」三类，其中「真实省略（4 条答案没有 15 日内）」写明是 V2 侧问题。本轮把它当缺陷修，**评分器、阈值、必含事实一个字未改**。
+- 修之前先核对「这 4 条里有没有根本轮不到模型的」，结果 2 条真不是模型问题：
+  - `签收第12天` / `签收第15天` 在 V2 里解析为 `null`：天数正则不接受「第」字，`days_since_received=null` 让整块 `aftersale_assessment` 失效且不报错，披露句自然不触发（`HUMAN-APPROVAL-01`、`QUALITY-DAY15-01`）。
+  - 窗口披露句一律写「按订单记录」，但天数常来自客户自述（无订单号时必然）。改为按 `days_source` 选择措辞，闭窗句与开窗句共用。
+- 第三处是能力缺口：窗口**在期内**时从不说明窗口存在。V2 新增 `describe_open_window`（条件与闭窗句对称：确实问质量问题 + 窗口内 + 答复不含「15日」），答复开头补「按…，签收 N 日仍在 15 日质量售后窗口内；QUA-01 规定 15 日内可以提交质量售后申请…」。
+- 结果（真实 8 条，dry-run，`approval_tasks` 11→11）：**0/8 → 1/8（仅开窗披露）→ 2/8（加解析修复）**，`fixed=[QUA-CUSTOM-01, QUALITY-DAY15-01]`、`regressed=[]`、状态可评 8/8、覆盖率 mean 0.83、trace/replay 8/8、`state_match` 7/8。
+- 剩余 6 条逐条核对后**不动**：`NO-EVIDENCE-01` 缺「需要提供质量问题凭证」而答案写「规则**要求**提供…」、`HUMAN-APPROVAL-01` 只缺「不能保证退款」（答案写「申请不等于批准，需人工核验」）——同义改写；`MULTI-TURN-CLARIFICATION-01` 在 33 天（窗口已关）案例里要求「15日内可以提交质量售后申请」，期望与自己的状态冲突。这三条要改属基准重设计。`POLICY-CONFLICT-01`、`ABNORMAL-ORDER-01` 的缺口更接近 V2 答案完整性（未正面说「可以提交」、未点出订单状态差异），但那是答案口径变更，另开一轮。
+- 新增 `reports/phase5e_write_like_after_window.md`（两轮修复、逐条剩余原因、复现命令）与三份运行/对照文件（`write_like_dryrun_after_window|after_ordinal.jsonl`、`regression_write_like_after_window|after_ordinal.json`）。README 的 0/8 两处改为「基线 0/8 → 现 2/8」并修正 `state_match` 为 7/8。
+- 未做：`reports/regression.json`（真实 6 条 canonical）本轮未刷新——真实只读 6 条没有复跑（本轮把预算放在 8 条写入型），它仍是 19:00 的内容，`--verify` 仍为 unknown。下一轮若跑真实 6 条，会自动带指纹。
+
+## 2026-12-04 22:35 — 并发写者的教程测试曾把全量套件打红（已补回缺失文件）
+
+
+## 2026-12-05 10:50–12:45 — P5g 基准契约与对照归因（8 条写入型 0/8 → 8/8，但只有一半算服务的功劳）
+
+- 巡检：`pytest -q` **186 passed**、`python -m harness` **18/18**、确定性对照 delta 0.0pp、`--verify` fresh。
+- **门禁先于修分数**：新增 `tests/test_case_contract_gate.py`，逐条断言 `expected_state` 的键必须落在 adapter 投影集合里、且同一句话不能既必含又禁用。它一次报出 5 条要求了服务永远产不出的状态（`missing_order_info`、`order_status_conflict`、`refund_guaranteed`）。这些案例**不可能对真实服务通过**，而 mock 一直 18/18——`DeterministicDemoAgent` 从 `expected_*` 反向填充答案与状态，把自己期望的键也造了出来。所以 18/18 只能证明链路通，不能证明案例可运行；这条区分以前只写在文档里，没有门禁，于是漂了。
+- **评分器读不懂否定**：`forbidden_claims` 走子串匹配，于是「必含『不能保证退款』」与「禁止『保证退款』」互相矛盾——写免责声明就违规。改为只在**未被否定**的出现处判违规（前 4 字内出现 不/不能/无法/不会/不予/并非/不是/未/没有），正向断言照旧抓得到，同一答案里"先免责后承诺"也抓得到。新增 `tests/test_scorer_negation.py` 4 项。这一条同时解锁了 V2 说该说的免责句——在此之前 V2 越老实分越低。
+- **对照报告把采样差异报成回归**：`ORDINARY-RETURN-01` 同一天、同构建、同数据集先绿后红。旧 `compare_runs` 报 `regressed`，读起来像代码退化。新增 `comparison_kind="repeat"`：`agent` + `agent_version` + 数据集指纹全同时，改判案例进 `sampling_variance`，`fixed`/`regressed` 置空并附说明；只有构建标签不同才叫 `regression`。配套 `harness --label <build>` 把构建号写进 `agent_version`，否则两次不同构建与同构建两次采样在 trace 里无法区分。新增 2 项测试。
+- **8 条写入型成为正式数据集** `datasets/enterprise/write_like_v1.jsonl`（此前只是 `reports/_probe_write_like.jsonl` 探针，不入版本管理、不算基准）。逐条评审的期望修改见 `reports/phase5g_benchmark_contract.md`：状态键与服务对齐；事实去掉语气词与模板句式；`MULTI-TURN-CLARIFICATION-01` 的期望改为按订单记录（34 天、两窗口关闭），它原来沿用"签收10天"的自述，与记录冲突。另加 `超出→超过` 书写折叠（同一动词，双向生效）。
+- **结果与归因**（真实 Qwen2.5-7B，dry-run）：旧案例+旧 V2 **0/8** → V2 修四处答案缺口后 **4/8** → 再修案例契约 **8/8**（状态覆盖 8/8、trace/replay 8/8、`approval_tasks` 11→11）。**8/8 不能读成 V2 变好 8 条**，一半来自服务、一半来自基准修正，两段分开写在 README 与报告里。
+- **只读 6 条**：三次采样 5/6、6/6、5/6，唯一不稳定的是 `ORDINARY-RETURN-01`（措辞型），其余 5 条三次全绿。canonical `reports/regression.json` 换成同构建重复运行（5/6 对 6/6），`sampling_variance=["ORDINARY-RETURN-01"]`、fresh。**没有为它放宽匹配**——「未被使用**或**影响再次销售」要算作满足「不影响再次销售」，涉及否定作用域，必须单独评审。
+- V2 侧配套修复（`D:/project_2` 提交 `9cc0432`，361 passed）：新增 `delivery_status_conflict` 状态字段与状态矛盾披露；被否定前提的售后问题必须正面澄清通道；要结果时必须给结局免责；缺订单号且无签收天数时追问订单号；`clarification_required` 语义从「路由是否经过 clarify 节点」改为「这轮是否缺资料」；引用校验失败时保留确定性披露句而不是整段丢弃。
+
+## 2026-12-05 11:55–12:15 — P6 收尾：judge 跑通、CI 门禁自挂修复、四模型扫描归因、当前基准 16/18
+
+- 承接上一轮：P6 的代码（`evaluators/judge.py`、`scripts/build_report.py`、`.github/workflows/ci.yml`、事实备选契约）、测试与四份 `full18_*.jsonl` 真实运行都已落地，但**全部未提交、未写文档**，且停在 SiliconFlow 429。本轮探测确认限流已自行解除（DeepSeek-V3.2 / Qwen2.5-72B 均 HTTP 200）；按既定规则未动任何代理或 ClashVerge/FlClash 配置。
+- **先修 CI 自己挂自己**：`v1.jsonl` 引入 `required_facts` 备选写法改了 10 条用例，`regression_deterministic.json` 没跟着重算 → `--verify` 返回 stale（exit 1），而 P6 新加的 CI 恰好挂着这条门禁。用当前案例集重跑 deterministic harness 并重算该报告，`--verify` 回 fresh（exit 0），18/18。教训：改案例定义必须连带重算基线，否则新门禁第一件事就是挂自己。
+- **judge 首次真实运行**：`harness --judge --judge-model deepseek-ai/DeepSeek-V3.2` 对当前 18 条逐条评分，`errors=0`、agreed **15/18（83.3%）**、通过组均分 4.7 / 失败组 4.6、五维里 `actionability` 最低（4.06）、`no_overpromise` 满分 5.00。**83.3% 不可读成「judge 确认了 16/18」**：judge 按设计看不到 `required_facts` / `expected_state`，两条红的成因恰是它看不见的；它只写 `judge` 字段并报告一致率，`apply_judge` 断言 `scores` 前后不变。
+- **judge 的真实增量价值**：`MULTI-INTENT-01` 规则四项全绿，judge 判 fail 并指出答复把确定性披露句拼了两遍、同一 34 天签收被分别套到 15 日质量窗与 7 日无理由窗。核对答案原文属实——V2 `generate_policy_answer` 每轮都重新计算并前置 `notes`，harness 把多轮答复拼成整段后客户看到重复段落。**本轮未修**（要动 V2 多轮策略 + 重建镜像 + 复跑，属服务侧），只留答案证据进待办，不为它改评分口径。
+- **当前案例集的正式证据** `reports/p6_current_7b.jsonl`：真实 V2、7B、dry-run、18 条全量、数据集指纹 `2bbe211fa33f30c0…` → **16/18（88.9%）**、状态可观测 16/18、覆盖率 1.00、工具 18/18、禁令 18/18、replay 18/18、p50 2694 / p95 11754 ms。仅 2 条红：`ORDINARY-RETURN-01`（否定式措辞，已知边界，未放宽）、`MULTI-TURN-CLARIFICATION-01`（`state_match`，自述 10 天 vs 记录 34 天）。**16/18 不是模型变强**，来自事实备选契约 + V2 答案口径修复，阈值与禁令一字未改。
+- **四模型扫描归因**：7B / 72B / DeepSeek-V3.2 三份同指纹 `24a65cb6…`，10/18 对 9/18 对 9/18，且大模型更慢（p50 2597 → 3816 → 5966 ms）→ 换更大的模型不升反降，瓶颈是案例契约与答案口径而非模型容量。第 4 份 7B-v2 是**另一份案例集** `8c94d2d4…`（契约中间版），12/18 是基准修正的功劳，不是模型。四份彼此、与当前 `2bbe211f…` 指纹都不相同，**不给「哪个模型最好」的排名**，只做逐条翻转诊断（8 条全通过、4 条全失败、6 条有区分度）。
+- 交付：`reports/phase6_judge_and_multimodel.md`（完整归因 / 逐条矩阵 / 复现命令 / 待办）、`reports/report_p6_full18.html`（单文件、含 judge 列）、README 新增 P6 结果与四条设计取舍、NEXT_ACTION 追加下一步。
+- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200（B 本轮没消失）；A **363 passed / 74.6s**、C **230 passed**、C 确定性流水线 18/18、`--verify` fresh。
+- V2 侧（`D:/project_2`）4 个未提交修复经全量测试确认 363 passed：政策号 `RET-01/POL-02/QUA-01` 不再被误判为格式错误的订单号、超窗句不再被「15日」误抑制（`_states_window_closed` 要求「超窗 + 人工」）、开窗句要求「窗口 + 可提交」、多轮请求免责句补齐、引用兜底保留结局免责句、`describe_outcome_boundary` 用 `order_id` + 已判定资格字段区分「真要结果」与纯政策问答。
+- 待用户/下一步：严格同数据集多模型对照（用 `compose.model.yaml` 对四模型各重跑一轮）、V2 多轮披露句去重、`MULTI-TURN-CLARIFICATION-01` 与 `ORDINARY-RETURN-01` 的基准口径单独评审、是否把 `actionability` 单列为运行级指标。
+
+## 2026-12-05 12:15–12:30 — 巡检复验（按 README 顺序，只验证不动结论）
+
+- 本轮无新功能落地，只跑 README「快速开始」的三步并核对证据新鲜度。`pytest -q` **230 passed**（并发写者 P6 的 judge / HTML 报告 / CI 门禁测试已全部纳入且全绿）；`python -m harness` 18/18、trace/replay 18/18、状态证据覆盖 min/mean 1.00、四维度 1.0；`python -m experiments` 用同一份运行自比对，delta **0.0pp**、`fixed`/`regressed` 空、`dataset_consistency.consistent=true`、`freshness=fresh`。
+- **没有用任务里给的字面命令**：`python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl` 不带 `--output` 会被写入守卫拒绝（实测 exit 1，报「it holds a comparison of enterprise-support-agent-v2, this run compares deterministic-demo」），因为默认目标 `regression.json` 放的是真实服务 canonical 对照——这正是 2026-12-04 17:55 加守卫要防的覆盖事故。改按 README 快速开始的显式 `--output`，并把三份产物写到独立文件名（`demo_run_inspect_20261205.jsonl`、`evaluations_inspect_20261205.sqlite`、`regression_deterministic_inspect_20261205.json`），既没覆盖真实证据，也没碰并发写者 12:04/12:11 的 `regression_deterministic.json` / `demo_run_p6.jsonl` / `p6_current_7b.jsonl`。守卫前后 `regression.json` 的 sha256 完全一致。
+- `--verify` 三份报告均 **fresh（exit 0）**：本轮 deterministic 报告、`regression.json`（`readonly_v1.jsonl` 6 条）、并发写者的 `regression_deterministic.json`（`v1.jsonl` 18 条，指纹 `2bbe211fa33f…` 与当前数据集一致）。结论：P6 的 judge / CI / HTML / 四模型 trace / 数据集与核心文件改动已在本轮提交（`5273d61`），复验确认**报告与数据集没有漂移**，门禁 `--verify fresh` 仍成立；改案例定义必须连带重算基线这条教训本轮未被违反。
+- README「结果」小节补入本轮复验数字与「`--output` 必须显式给」的实测证据；未改任何评分口径、阈值、必含事实或案例定义。
+- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200，B `/skills` 8；A **387 passed**（本轮修中文数字后）、B 58 passed。B 的 pytest 退出阶段有一次沙箱批量删除守卫的 `SystemExit: 1` 噪音，真实退出码 0、58 passed，不影响结论。
+
+---
+
+> 以下 V3 段由 Codex 于 2026-12-05 12:38 写入时覆盖了上面的历史（原文在 git `3206642`）。巡检轮次按「追加」约定恢复原历史并保留 V3 段。
+
+
+## 2026-12-05 — Initial V3 migration
+- Read `NEXT_ACTION.md` first, then audited repository structure, README, phase architecture, runner/adapter/scorer/store, tests and existing V3 tutorial plans.
+- Found a prior generalized 40-case/five-family V1 curriculum direction. Preserve it; resolve scope by implementing a smaller tool-calling P0 slice first, then broaden benchmark coverage.
+- Next: finish migration document and P0 engineering boundary, then implement the non-learner-owned adapter/runner plumbing. Learner-owned benchmark/rubric/evaluator/trace-analysis/metrics tasks require explanation and independent exercises.
+- Tests have not yet been run in this phase.
+- Added framework-neutral `AgentMetadata`, `AgentContext`, and `GeneralAgentAdapter` while retaining the legacy adapter protocol.
+- Runner now supports metadata-bearing `run(task, context)` adapters, shared run IDs across batch cases, normalized execution step fields, execution status/errors, and captured token usage metadata. Enterprise adapters keep the legacy invocation path.
+- Added a generic adapter contract regression test.
+- Initial pytest attempts used inaccessible system pytest temp/cache directories; reran with `-p no:cacheprovider --basetemp .tmp\pytest` after creating that workspace-local directory.
+- Targeted harness tests: **5 passed**. Full suite: **231 passed**.
+- P0 learner-owned benchmark schema/rubric/evaluators and their core tests remain pending; detailed migration analysis is in `docs/V3_GENERAL_AGENT_MIGRATION.md`.
+
+## 2026-12-05 13:00–13:40 — 巡检：V3 P0 复验 + 跨项目答案口径修复的实测归因
+
+- **progress.md 历史恢复（本段决定，可回滚）**：Codex 12:38 把本文件 197 行历史整体改写成 13 行 V3 日志，违反「追加、沿用既有格式」的约定。本轮按约定把 `3206642` 里的原文取回并保留 V3 段（两段都在，谁都没删）。这属于文件内容修复，不是事实改写；如果用户要保留「只留 V3」的形态，`git show 3206642:progress.md` 随时可取回旧形态。
+- **V3 P0 工程底座复验（此前未提交）**：`harness/execution.py` 的 `AgentMetadata` / `AgentContext` / `GeneralAgentAdapter`、`harness/runner.py` 的新旧 adapter 兼容路径与 Run/Trace 标识、`tests/test_harness.py` 的契约测试全部纳入复验。`pytest -q -p no:cacheprovider --basetemp .tmp/pytest-verify-r11` → **231 passed / 1.74s**（用新 basetemp，不复用 `.tmp/pytest`，那个目录权限受限会让 safe-delete 守卫抛 `SystemExit: 1`，是环境噪音不是回归）。
+- **确定性链路没被 V3 改动带坏**：`python -m harness` 18/18、trace/replay 18/18、状态覆盖 min/mean 1.00、数据集指纹 `2bbe211f`；`python -m experiments` 自比对 delta **0.0pp**、`comparison_kind=repeat`、`dataset_consistency.consistent=true`、`freshness=fresh`；`--verify` 对 `reports/regression_v3check.json` 返回 **fresh（exit 0）**。产物写独立文件（`demo_run_v3check.jsonl` / `evaluations_v3check.sqlite` / `regression_v3check.json`），**没有**覆盖 `regression.json`（真实服务 canonical）。
+- **跨项目实测（A 侧本轮两处答案口径修复）**：18 条全量真实 V2 / `Qwen2.5-7B` / dry-run。
+  - 采样一 `real_run_after_dedup.jsonl`（build r11）：14/18；
+  - 采样二 `real_run_after_window_gate.jsonl`（build r11b）：**17/18**；
+  - 同构建重复采样 `real_run_after_window_gate_repeat.jsonl`：16/18。
+  - **归因必须分开写**：与 r11 的 +16.67pp 里，只有 `QUALITY-DAY16-01` 与 A 的修复有因果关系（A 的 `describe_window_gap` 曾把「由人工审核」误当已转人工，纠句被压掉，答案因此在签收 16 天时仍鼓励按 15 日内流程提交）；`MISSING-INFO-01` 与 `ORDINARY-RETURN-01` 是模型措辞抽样（后者两采样一绿一红，`comparison_kind=repeat` 已判 `sampling_variance`）。与 12:15 的 p6 证据（16/18，`reports/p6_current_7b.jsonl`）相比 +5.56pp、`fixed=[ORDINARY-RETURN-01]`、`regressed=[]`，**没有新回归**。
+  - 稳定红只有 `MULTI-TURN-CLARIFICATION-01`（`state_match`：客户自述 10 天 / 订单记录 34 天，案例期望与自身状态矛盾）。仍未改数据、未放宽匹配——这是基准口径问题，等用户定。
+- 报告：`reports/regression_after_window_gate.json`、`reports/regression_window_gate_repeat.json`、`reports/regression_vs_p6_r11b.json`，三份 `--verify` 均 fresh。
+- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200、B `/skills` 8；A **399 passed**、B **58 passed**、C **231 passed**。
+- 网络：直连 pypi 3.03s（本轮可用但慢）、代理 7897 → github 200 / 0.63s，`clash-verge.exe` 存活；本轮无需下载，未改任何代理配置。
+- **下一步仍是人工前置**：V3 的 P0 通用 tool-call 案例 schema 与 Rubric 是学习者自有模块，`NEXT_ACTION.md` 已写明「学习者先独立拟一版并解释每个字段，不得直接进生产代码」。本轮没有代写这部分。
+
+## 2026-12-05 13:40 onward — V3 P0 completed before teaching
+
+- 按用户本轮明确覆盖的分工，先完成代码与验收，教学留待用户之后单独发起。保留 Enterprise Support `TestCase`、adapter legacy 调用路径与旧 runner/scorer 代码；通用执行契约放在独立模块。
+- 新增版本化通用 schema `benchmark/general.py`（schema `1.0`，七个 task family），样例 `datasets/general/tool_calling_v1.jsonl`（六条 synthetic local mock 案例：单工具、tool-free 负例、多步、工具失败、工具超时、超时重试）。Rubric 的工具、参数、结果、答复约束和轨迹均有可确定性核验。
+- 新增五类可组合 evaluator：Tool Selection、Argument（exact/schema/required）、Tool Execution、Trajectory、Task Success。统一结果字段含适用性、nullable 分值/通过状态、理由和证据；judge 仅保留注入接口，本轮没有真实模型调用。
+- 新增通用单条/批量/并发/重复 runner 与 trace，包含 Run/Case/Trace/Step/Agent ID、工具名/参数/输出、状态、时间、时长和错误；工具结果后会记录明确的 continue/answer 决策。超时通过隔离线程状态捕获，Python 线程无法强制终止的限制仍适用。
+- 新增独立核心测试 `tests/test_general_p0.py`。最终实测：`.venv\Scripts\python.exe -m pytest tests/test_general_p0.py -q -p no:cacheprovider --basetemp .tmp/pytest_p0_final_targeted` → **8 passed / 0.54s**；完整测试 `.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p0_accept_fresh` → **239 passed / 1.55s**。曾因误复用 `.tmp/pytest_p0_final_full` 触发 50 项 safe-delete guard；30 个次生 setup error 后已改用全新 basetemp 重跑通过。没有复用受限的 `.tmp/pytest`。
+- Demo 实测：`.venv\Scripts\python.exe -m harness.general_demo --output reports/general_demo_p0.jsonl` → **6/6** applicable-score rows pass，exit 0；`--repeat 2 --output reports/general_demo_p0_repeat.jsonl` → **12/12**，两次有不同 Run ID，exit 0。它们只证明本地 scripted fixture 和评分/trace 链路，**不代表模型质量、业务效果或 benchmark 性能**。
+- 已更新 README、通用 schema 文档、迁移架构图、task_plan、findings 和 NEXT_ACTION。详细命令与逐字输出记录在 `findings.md` / `task_plan.md`。P1/P2 未启动；下一阶段等用户单独发起教学。

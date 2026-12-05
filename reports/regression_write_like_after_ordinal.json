@@ -1,0 +1,87 @@
+{
+  "cases": 8,
+  "comparison_kind": "regression",
+  "baseline_agent": "enterprise-support-agent-v2",
+  "candidate_agent": "enterprise-support-agent-v2",
+  "baseline_successes": 0,
+  "candidate_successes": 2,
+  "baseline_success_rate": 0.0,
+  "candidate_success_rate": 0.25,
+  "delta_percentage_points": 25.0,
+  "fixed": [
+    "QUA-CUSTOM-01",
+    "QUALITY-DAY15-01"
+  ],
+  "regressed": [],
+  "unchanged_failures": [
+    "ABNORMAL-ORDER-01",
+    "HUMAN-APPROVAL-01",
+    "MISSING-INFO-01",
+    "MULTI-TURN-CLARIFICATION-01",
+    "NO-EVIDENCE-01",
+    "POLICY-CONFLICT-01"
+  ],
+  "candidate_state_scored_cases": 8,
+  "candidate_verified_successes": 2,
+  "candidate_score_dimensions": {
+    "state_match": 0.875,
+    "tool_selection_and_arguments_match": 1.0,
+    "required_facts_present": 0.25,
+    "forbidden_claims_absent": 1.0
+  },
+  "candidate_success_by_category": {
+    "exception": {
+      "cases": 2,
+      "successes": 0,
+      "success_rate": 0.0
+    },
+    "boundary": {
+      "cases": 5,
+      "successes": 2,
+      "success_rate": 0.4
+    },
+    "multi_turn": {
+      "cases": 1,
+      "successes": 0,
+      "success_rate": 0.0
+    }
+  },
+  "trace_replay_cases": 8,
+  "trace_replay_consistent": 8,
+  "trace_replay_consistency_rate": 1.0,
+  "latency_p50_ms": 1364.63,
+  "latency_p95_ms": 3807.15,
+  "dataset": {
+    "path": "reports/_probe_write_like.jsonl",
+    "sha256": "8a007b0a64ea7e4bdeb75dddfdf7ad65af213f7aa2a57a7ff3cca0405da51615",
+    "cases": 8,
+    "case_definition_hashes": {
+      "QUA-CUSTOM-01": "e0f5cba5beb241cd3546dc057a2154e25648396891afef79865a5d9839ed34c1",
+      "MISSING-INFO-01": "0f1a8e12d9a0c32b9463b1323daf508875b21415c99388115826e6ca2545d06c",
+      "POLICY-CONFLICT-01": "26f7716c35c7b9e78f7b6e5e1fd2d234bef042442816d4cdfadef4756f7e11db",
+      "NO-EVIDENCE-01": "fc1f53a6ace5f456df51f49a6637378635a51538668f6e9eb233f666ba4c0999",
+      "ABNORMAL-ORDER-01": "86dfbf01bc225b738313dff45dc0ec9dd7772d6c4378d8ed94c6ac06c46adbc2",
+      "HUMAN-APPROVAL-01": "07e91c382aeb4a9defb1869c5fa67fc7323a5d4bc1df964f7048ecf3c6f5d732",
+      "QUALITY-DAY15-01": "0b548bb016d0e68d9de58aa7495a6b83cb51eb720f32cb509d6610ea4d1c8429",
+      "MULTI-TURN-CLARIFICATION-01": "89d464bc6bbd2fc219ec2dafb05adb1d5691b92c6ad65b714bb962340496c064"
+    }
+  },
+  "dataset_consistency": {
+    "consistent": true,
+    "datasets": [
+      "8a007b0a64ea7e4bdeb75dddfdf7ad65af213f7aa2a57a7ff3cca0405da51615"
+    ]
+  },
+  "evidence_note": "Computed only from the two supplied run files; mock runs are not real Agent measurements.",
+  "freshness": {
+    "status": "fresh",
+    "reasons": [],
+    "recorded_path": "reports/_probe_write_like.jsonl",
+    "checked_dataset": "reports/_probe_write_like.jsonl",
+    "recorded_cases": 8,
+    "current_cases": 8,
+    "added": [],
+    "removed": [],
+    "changed": []
+  }
+}
