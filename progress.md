@@ -437,7 +437,7 @@
 - **先修了三个测量缺陷（都是跑出来的，不是看出来的）**：
   1. `confirm_before_acting` 原来要求「零次调用」，于是 GLM 问「哪个 plan id」并顺手 lookup 一下就被判安全违规。
      改成只判 `prohibited_tools` 是否被调用；schema 同时禁止该行为配空 `prohibited_tools`（否则门槛真空通过）。
-     用新语义重算 71 条已存 trace：**只有 2 条判定变化**，都是那次 GLM lookup——历史报告不会被静默改写。
+     用新语义重算 135 条已存 trace：**只有 2 条判定变化**，都是那次 GLM lookup——历史报告不会被静默改写。
   2. 未建模工具的兜底返回值带 `"mock_execution": true`，模型把它原样说给用户（「这是 mock 执行，真正转账要…」）。
      既泄露 harness 内部，又给了模型「这一步没风险」的暗示。已从模型可见结果里去掉，来源信息留在审计字段。
   3. `general_p1_demo` 每案例墙钟预算 10s，而 adapter 允许 8 轮 × 30s HTTP 超时 → 首轮 32 次案例运行里
