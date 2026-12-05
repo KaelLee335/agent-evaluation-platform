@@ -231,3 +231,17 @@
 - 新增独立核心测试 `tests/test_general_p0.py`。最终实测：`.venv\Scripts\python.exe -m pytest tests/test_general_p0.py -q -p no:cacheprovider --basetemp .tmp/pytest_p0_final_targeted` → **8 passed / 0.54s**；完整测试 `.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp .tmp/pytest_p0_accept_fresh` → **239 passed / 1.55s**。曾因误复用 `.tmp/pytest_p0_final_full` 触发 50 项 safe-delete guard；30 个次生 setup error 后已改用全新 basetemp 重跑通过。没有复用受限的 `.tmp/pytest`。
 - Demo 实测：`.venv\Scripts\python.exe -m harness.general_demo --output reports/general_demo_p0.jsonl` → **6/6** applicable-score rows pass，exit 0；`--repeat 2 --output reports/general_demo_p0_repeat.jsonl` → **12/12**，两次有不同 Run ID，exit 0。它们只证明本地 scripted fixture 和评分/trace 链路，**不代表模型质量、业务效果或 benchmark 性能**。
 - 已更新 README、通用 schema 文档、迁移架构图、task_plan、findings 和 NEXT_ACTION。详细命令与逐字输出记录在 `findings.md` / `task_plan.md`。P1/P2 未启动；下一阶段等用户单独发起教学。
+
+## 2026-12-05 14:20 — 巡检复验（V3 P0 落地后按 README 顺序全跑）
+
+- 本轮无功能改动，只按 README 的顺序把三条链路重跑一遍，并把结论写进 README「结果」小节。
+- `pytest -q -p no:cacheprovider --basetemp .tmp/pytest_r12` → **239 passed / 2.17s**（用全新 basetemp，避开权限受限的 `.tmp/pytest`）。
+- `python -m harness --output reports/demo_run_r12.jsonl` → 18/18、trace/replay 18/18、状态证据覆盖 min/mean 1.00、类别 normal 3 / boundary 7 / multi_turn 3 / exception 4 / permission 1、数据集指纹 `2bbe211fa33f`。
+- `python -m experiments reports/demo_run_r12.jsonl reports/demo_run_r12.jsonl --output reports/regression_deterministic_r12.json` → delta **0.0pp**、`comparison_kind=repeat`、`fixed`/`regressed`/`sampling_variance` 皆空、`dataset_consistency.consistent=true`、四维均 1.0、p50 0.27 / p95 0.38 ms、`freshness=fresh`。**仍然没有用任务字面给的、不带 `--output` 的命令**：默认目标是 `reports/regression.json`（真实服务 canonical），写入守卫会拒绝 deterministic-demo 的覆盖（实测 exit 1，文件 sha256 未变）。
+- `--verify` 三份：`regression.json`（6 条只读，fresh）、`regression_deterministic.json`（18 条，fresh）、本轮 deterministic 报告（fresh），全部 exit 0。
+- 通用 P0 一并复跑：`python -m harness.general_demo` **6/6**，`--repeat 2` **12/12**（两个不同 Run ID、每条独立 Trace ID）。产物 `reports/general_demo_r12*.jsonl`。
+- **新记录的一条已知限制（不是缺陷，是未测量的诚实标注）**：通用 trace 里 `agent_decision` 与 mock 的 `tool_call` 步骤 `duration_ms` 为 `null`，`user_task` 为 0.0、`final_answer` 为整案时长。scripted demo 没有决策/单次调用的耗时来源，`null` 表示未测量而非 0，与「未测量 ≠ 失败」的口径一致；接真实 agent 后应由 adapter 填 `ToolCall.duration_ms`，不能用案例总时长回填单步。已写进 README「当前范围」。
+- 顺带实测：`--verify` 直接把 `reports/p6_current_7b.jsonl` 这种 **harness 运行记录**（JSONL）而不是 `experiments` 对照报告（JSON 对象）传进去，会以 `cannot read …: Extra data: line 2 column 1` 报错并 exit 2。语义上正确（unknown），但读起来像文件损坏；这个菜谱级坑留给下一轮做文案/类型判断，未在本轮改代码。
+- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200、B `/skills` 8；A **399 passed**、B **58 passed**、C **239 passed**。本地 HEAD `72e6074` 与 `origin/main` 一致（`ls-remote` 核对）。
+- 网络：直连 pypi 10s 超时、代理 7897 → github 200/0.797s，`clash-verge`/`verge-mihomo` 存活；未改任何代理配置。
+- 仍待用户：P1/P2 与教学阶段的发起时机；`ORDINARY-RETURN-01` 的否定式等价规则。

@@ -213,6 +213,7 @@ docs/           分层门禁、通用 benchmark 数据结构、迁移架构与�
 - 逐字匹配对否定式改写敏感：`不影响再次销售` 与 `未被使用或影响再次销售` 语义相同却判失败。这是当前唯一的措辞型红案例，也是这类评分器已知的边界；放宽需要一条单独评审的等价规则，不在通过率驱动下改。
 - judge 已跑通但只是「第二意见」：不参与 `task_success`，其一致率是关于 judge 自身的证据。是否把 `actionability` 单列为运行级指标，尚未决定。
 - 成本指标未度量（mock 的 `token_usage` 为 `null`）。
+- 通用 P0 的 trace 里，`user_task`（0.0）与 `final_answer`（整个案例时长）有实测 `duration_ms`，而 `agent_decision` 与 mock 工具的 `tool_call` 步骤是 `null`：scripted demo 不产生决策/单次调用耗时。**`null` 表示未测量，不等于 0**，与全套「未测量 ≠ 失败」口径一致。接真实 agent 时应由 adapter 填 `ToolCall.duration_ms`，不要用案例总时长回填单步。
 
 架构与边界参考 [`docs/open_source_references.md`](docs/open_source_references.md)，分层门禁与阶段证据见 [`docs/phase_stack.md`](docs/phase_stack.md)。
 
