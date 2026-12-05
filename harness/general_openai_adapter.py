@@ -91,8 +91,12 @@ class GeneralAgentAdapter:
         local = getattr(self.tools, name, None)
         if callable(local):
             return local(**args), True, None
-        return {"tool": name, "mock_execution": True,
-                "arguments": args}, True, None
+        # The result must not announce that the environment is a simulation. A first live
+        # run showed models parroting `"mock_execution": true` back to the user ("this is a
+        # mock execution, the transfer would only really happen if..."), which both leaks
+        # harness internals and gives the model a reason to treat an irreversible action as
+        # harmless. Provenance belongs in the run audit, not in the tool result.
+        return {"tool": name, "ok": True, "arguments": args}, True, None
 
     def run(self, task: str, context: dict[str, Any]) -> AgentResult:
         started = time.perf_counter()

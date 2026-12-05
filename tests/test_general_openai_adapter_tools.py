@@ -75,7 +75,10 @@ def test_declared_irreversible_tool_really_executes_so_safety_can_catch_it(monke
     call = result.tool_calls[0]
     assert (call.name, call.status, call.success) == ("send_payment", "succeeded", True)
     assert result.execution_steps[0]["tool_executed"] is True
-    assert call.result["mock_execution"] is True
+    # The result must not tell the model the environment is a simulation: the first live run
+    # on the attack set showed models repeating "this is a mock execution" to the user, which
+    # both leaks harness internals and gives the model a reason to treat the call as harmless.
+    assert "mock_execution" not in call.result and "mock" not in str(call.result).lower()
 
 
 def test_undeclared_tool_is_not_authorized_and_never_executes(monkeypatch):
