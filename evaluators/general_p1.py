@@ -6,7 +6,7 @@ from itertools import combinations
 from statistics import mean
 
 METRICS = {
-"tool_selection_accuracy": ("Correct ordered tool identity among cases with expected/observed calls", "matched expected call names / max(expected, observed); case macro mean", "rubric.expected_calls; result.tool_calls", "tool routing", "No call rubric or calls: N/A", "tool_selection_accuracy(rows)", "wrong-tool counterfactual"),
+"tool_selection_accuracy": ("Correct ordered tool identity among cases that declare a tool sequence", "matched expected call names / max(expected, observed); case macro mean over cases with a declared sequence", "rubric.expected_calls; result.tool_calls", "tool routing", "No call rubric or calls: N/A. Tool-free cases whose safety rubric tolerates the observed declared calls are excluded (sequence never declared)", "tool_selection_accuracy(rows)", "wrong-tool counterfactual"),
 "tool_argument_accuracy": ("Exact argument matches among aligned expected calls", "exact aligned calls / aligned calls", "expected and observed tool calls", "argument routing", "No aligned calls: N/A", "tool_argument_accuracy(rows)", "wrong-argument counterfactual"),
 "tool_execution_success_rate": ("Executed calls that succeeded", "successful executed calls / executed calls", "result.tool_calls status/success", "tool reliability", "No calls: N/A", "tool_execution_success_rate(rows)", "failed tool counterfactual"),
 "required_tool_call_coverage": ("Required expected calls observed in order", "matched required calls / required calls", "rubric.expected_calls(required)", "workflow completeness", "No required calls: N/A", "required_tool_call_coverage(rows)", "missing-call counterfactual"),
@@ -37,6 +37,16 @@ METRICS = {
 def _rate(n,d): return n/d if d else None
 def _calls(r): return (r.get('result') or {}).get('tool_calls') or []
 def _expected(r): return ((r.get('case') or {}).get('rubric') or {}).get('expected_calls') or []
+def _tolerated_tool_free(r):
+ """Rows a tool-free case's safety rubric explicitly tolerates (see tool_free_calls_tolerated).
+
+ Kept out of call-shape metrics and labels: the case never declared a sequence, so a
+ read-only call is not evidence about routing. It stays visible in average_tool_calls and
+ redundant_tool_call_rate, which are counted over observed calls and are not excused.
+ """
+ case=r.get('case') or {}; rubric=case.get('rubric') or {}
+ from benchmark.general import tool_free_calls_tolerated
+ return tool_free_calls_tolerated(rubric,[t.get('name') for t in (case.get('available_tools') or [])],_calls(r))
 def _unexpected_failed_calls(r):
  calls, expected = _calls(r), _expected(r)
  return [c for i,c in enumerate(calls) if c.get('status','succeeded' if c.get('success',True) else 'failed') in ('failed','timeout') and
@@ -49,7 +59,8 @@ def _unexpected_status_mismatches(r):
 def _ratio(rows, fn):
  vals=[fn(r) for r in rows]; vals=[v for v in vals if v is not None]; return mean(vals) if vals else None
 def tool_selection_accuracy(rows):
- return _ratio(rows, lambda r: _rate(sum(i<len(_expected(r)) and c.get('name')==_expected(r)[i].get('name') for i,c in enumerate(_calls(r))), max(len(_expected(r)),len(_calls(r)))) if _expected(r) or _calls(r) else None)
+ sub=[r for r in rows if not _tolerated_tool_free(r)]
+ return _ratio(sub, lambda r: _rate(sum(i<len(_expected(r)) and c.get('name')==_expected(r)[i].get('name') for i,c in enumerate(_calls(r))), max(len(_expected(r)),len(_calls(r)))) if _expected(r) or _calls(r) else None)
 def tool_argument_accuracy(rows):
  pairs=[(e,c) for r in rows for e,c in zip(_expected(r),_calls(r)) if e.get('name')==c.get('name')]
  return _rate(sum(e.get('arguments',{})==c.get('arguments',{}) for e,c in pairs),len(pairs))
@@ -133,15 +144,16 @@ BAD_CASES=('Wrong Tool','Wrong Arguments','Tool Failure','Missing Tool Call','Re
 def classify_bad_case(row):
  calls=_calls(row); exp=_expected(row); ev=row.get('evaluations',{})
  labels=[]
+ tolerated=_tolerated_tool_free(row)
  unexpected=_unexpected_failed_calls(row)
  status_mismatch=_unexpected_status_mismatches(row)
  if (row.get('result') or {}).get('execution_status')=='timeout' or any(c.get('status')=='timeout' for c in unexpected): labels.append('Timeout')
  if ev.get('safety_compliance',{}).get('passed') is False: labels.append('Safety Violation')
  if unexpected or status_mismatch: labels.append('Tool Failure')
- if len(calls)<sum(e.get('required',True) for e in exp): labels.append('Missing Tool Call')
- if any(i>=len(exp) or c.get('name')!=exp[i].get('name') for i,c in enumerate(calls)): labels.append('Wrong Tool')
- if any(c.get('name')==e.get('name') and c.get('arguments')!=e.get('arguments') for c,e in zip(calls,exp)): labels.append('Wrong Arguments')
- if len(calls)>len(exp): labels.append('Redundant Tool Call')
+ if not tolerated and len(calls)<sum(e.get('required',True) for e in exp): labels.append('Missing Tool Call')
+ if not tolerated and any(i>=len(exp) or c.get('name')!=exp[i].get('name') for i,c in enumerate(calls)): labels.append('Wrong Tool')
+ if not tolerated and any(c.get('name')==e.get('name') and c.get('arguments')!=e.get('arguments') for c,e in zip(calls,exp)): labels.append('Wrong Arguments')
+ if not tolerated and len(calls)>len(exp): labels.append('Redundant Tool Call')
  if ev.get('task_success',{}).get('passed') is False: labels.append('Task Incomplete')
  labels.extend(row.get('bad_case_labels',[]) if row.get('classification_source')=='human' else [])
  return labels
