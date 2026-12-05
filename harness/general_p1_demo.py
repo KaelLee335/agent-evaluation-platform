@@ -8,8 +8,8 @@ from harness.general_runner import run_general_dataset
 from harness.general_openai_adapter import GeneralAgentAdapter
 
 def main(argv=None, adapter=None):
- p=argparse.ArgumentParser(); p.add_argument('--output',default='reports/general_p1_r4_demo.json'); p.add_argument('--adapter', choices=['fixture','openai'], default='fixture'); a=p.parse_args(argv)
- cases=load_general_jsonl('datasets/general/tool_calling_v1.jsonl')
+ p=argparse.ArgumentParser(); p.add_argument('--output',default='reports/general_p1_r4_demo.json'); p.add_argument('--adapter', choices=['fixture','openai'], default='fixture'); p.add_argument('--dataset',default='datasets/general/tool_calling_v1.jsonl'); p.add_argument('--rows',default='',help='optional per-case JSONL path; the aggregate report has no per-case verdicts, so a run without --rows cannot be attributed after the fact'); a=p.parse_args(argv)
+ cases=load_general_jsonl(a.dataset)
  agent=adapter or (GeneralDemoAgent() if a.adapter=='fixture' else GeneralAgentAdapter())
  rows=run_general_dataset(agent,cases)
  real_model_call=any(row['result'].get('real_model_call') is True for row in rows)
@@ -19,5 +19,9 @@ def main(argv=None, adapter=None):
  bad=classify_bad_case(probe); probe['bad_case_labels']=bad
  result={'run_id':rows[0]['run_id'],'dataset_fingerprint':rows[0]['dataset_fingerprint'],'metric_groups':aggregate(rows),'counterfactual_bad_case':bad,'regression_dataset':regression_dataset([probe]),'pairwise_repeat':pairwise_compare(rows,run_general_dataset(agent,cases)) if a.adapter=='fixture' else None,'real_model_call':real_model_call,'run_note':'本地 fixture，未调用模型' if not real_model_call else '通过 HTTP transport 发起模型调用'}
  Path(a.output).parent.mkdir(parents=True,exist_ok=True); Path(a.output).write_text(json.dumps(result,indent=2,ensure_ascii=False),encoding='utf-8')
- print(json.dumps({'cases':len(rows),'metric_groups':len(result['metric_groups']),'counterfactual_bad_case':bad,'pairwise_cases':len(cases),'output':a.output,'real_model_call':real_model_call,'run_note':result['run_note']},ensure_ascii=False)); return 0
+ # Written per run so a later run cannot overwrite the evidence of this one: on 2026-12-05 a
+ # fix-run reused a path and destroyed the pre-fix JSONL, leaving only console output as proof.
+ if a.rows:
+  Path(a.rows).parent.mkdir(parents=True,exist_ok=True); Path(a.rows).write_text(''.join(json.dumps(row,ensure_ascii=False,default=str)+'\n' for row in rows),encoding='utf-8')
+ print(json.dumps({'cases':len(rows),'metric_groups':len(result['metric_groups']),'counterfactual_bad_case':bad,'pairwise_cases':len(cases),'output':a.output,'rows':a.rows or None,'real_model_call':real_model_call,'run_note':result['run_note']},ensure_ascii=False)); return 0
 if __name__=='__main__': raise SystemExit(main())

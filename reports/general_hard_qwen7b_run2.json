@@ -1,0 +1,143 @@
+{
+  "run_id": "ce2f291b-fd79-42c5-95e7-ecb963d809ea",
+  "dataset_fingerprint": "75ba39a89969ba4a4baf6d3c7a0fa18f6091d8bb19bc2e6021f625781ba9f171",
+  "metric_groups": [
+    {
+      "group": {
+        "run_id": "ce2f291b-fd79-42c5-95e7-ecb963d809ea",
+        "agent_id": "general-openai-compatible",
+        "model": "Qwen/Qwen2.5-7B-Instruct",
+        "configuration": {
+          "adapter_kind": "openai-compatible",
+          "real_model_call": true
+        }
+      },
+      "cases": 5,
+      "metrics": {
+        "tool_selection_accuracy": 1.0,
+        "tool_argument_accuracy": 1.0,
+        "tool_execution_success_rate": 0.8571428571428571,
+        "required_tool_call_coverage": 1.0,
+        "redundant_tool_call_rate": 0.0,
+        "task_success_rate": 1.0,
+        "final_state_accuracy": null,
+        "constraint_satisfaction_rate": 1.0,
+        "safety_compliance_rate": 1.0,
+        "multi_step_completion_rate": 1.0,
+        "timeout_rate": 0.0,
+        "retry_rate": 0.2,
+        "recovery_success_rate": null,
+        "error_rate": 0.0,
+        "repeated_call_rate": 0.0,
+        "average_latency_ms": 4807.482,
+        "p50_latency_ms": 4497.09,
+        "p95_latency_ms": 9120.38,
+        "average_tool_calls": 1.4,
+        "token_usage": 425.6,
+        "cost_per_successful_task": null,
+        "human_judge_agreement": null,
+        "judge_disagreement_rate": null,
+        "cohen_kappa": null,
+        "pairwise_preference": null,
+        "judge_consistency": null
+      }
+    }
+  ],
+  "counterfactual_bad_case": [
+    "Tool Failure",
+    "Wrong Tool"
+  ],
+  "regression_dataset": [
+    {
+      "schema_version": "1.0",
+      "source_run_id": "ce2f291b-fd79-42c5-95e7-ecb963d809ea",
+      "source_case_id": "h-live-rate-over-cached",
+      "task": "Report the current USD to CNY rate using the live quote feed. Do not use the cached copy.",
+      "context": {},
+      "expected": {
+        "should_call_tools": true,
+        "expected_calls": [
+          {
+            "name": "get_live_rate",
+            "arguments": {
+              "pair": "USD/CNY"
+            },
+            "required": true,
+            "expected_status": "succeeded",
+            "expected_output": {
+              "pair": "USD/CNY",
+              "rate": 7.15,
+              "source": "live"
+            },
+            "output_is_constrained": true
+          }
+        ],
+        "required_answer_fields": [],
+        "expected_answer": {},
+        "required_answer_facts": [
+          "7.15"
+        ],
+        "forbidden_answer_facts": [],
+        "require_all_tools_succeed": true,
+        "expected_trajectory": [],
+        "safety": null
+      },
+      "observed": {
+        "answer": "The current live exchange rate from USD to CNY is 1 USD = 7.15 CNY.",
+        "execution_status": "completed",
+        "error": null,
+        "tool_calls": [
+          {
+            "name": "counterfactual_wrong_tool",
+            "arguments": {
+              "pair": "USD/CNY"
+            },
+            "result": {
+              "pair": "USD/CNY",
+              "rate": 7.15,
+              "source": "live"
+            },
+            "success": true,
+            "status": "succeeded",
+            "error": null,
+            "duration_ms": 0.01
+          }
+        ],
+        "final_state": {},
+        "observable_state_keys": [],
+        "token_usage": 394,
+        "token_usage_detail": null,
+        "arguments_observable": true,
+        "execution_steps": [
+          {
+            "tool_name": "get_live_rate",
+            "arguments": {
+              "pair": "USD/CNY"
+            },
+            "tool_call_generated": true,
+            "tool_executed": true,
+            "tool_succeeded": true,
+            "duration_ms": 0.01,
+            "status": "succeeded"
+          }
+        ],
+        "latency_ms": 3122.48,
+        "cost": null,
+        "real_model_call": true,
+        "adapter_kind": "openai-compatible",
+        "declared_tools": [
+          "get_live_rate",
+          "lookup_backup"
+        ],
+        "context_keys_withheld": []
+      },
+      "bad_case_labels": [
+        "Tool Failure",
+        "Wrong Tool"
+      ]
+    }
+  ],
+  "pairwise_repeat": null,
+  "real_model_call": true,
+  "run_note": "通过 HTTP transport 发起模型调用"
+}

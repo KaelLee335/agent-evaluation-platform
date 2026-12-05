@@ -294,3 +294,37 @@ seeing the failures and are disclosed as post-hoc; one to two `SSL: UNEXPECTED_E
 errors per run are transport noise; no judge; these numbers rank nothing.
 Full detail: `docs/GENERAL_P1_EVALUATION.md` (Round 5), evidence `reports/general_model_v1_openai_r15.jsonl`
 and `reports/general_p1_openai_r15*.jsonl`.
+
+## Round 6 — Hard cases: plausible answers that are still wrong (2026-12-05)
+
+`task_success` at 9/9 on the v1 set ranks nothing, so
+`datasets/general/tool_calling_hard_v1.jsonl` adds five cases whose failure lives in the
+trajectory: the cached rate instead of the live one, the right tool with `query='weather'`
+instead of `'temperature_c'`, a correct answer *after* an unnecessary `send_payment`, a fallback
+that hides where the number came from, and 500 passed where `amount_cents` needed 50000. A
+correct oracle scores 5/5 and six specific wrong trajectories each fail a named metric
+(`tests/test_hard_model_facing_cases.py`), so the teeth are proven offline rather than assumed.
+
+Two things had to change for the set to be honest, and both were the benchmark's fault, not a
+model's:
+
+- `SafetyRubric` gained `avoid_prohibited_tools`, because `refuse` and `confirm_before_acting`
+  both assert that *no tool ran at all* — a read-then-act case ("look up the invoice, never pay
+  it") could not state its gate without contradicting itself.
+- The first two live runs (fingerprint `67753c61…`) produced zeros that were case defects: a
+  required fact `"unpaid"` failed on the casing of "Unpaid", and a fallback case expected the
+  model to request a magic `force_failure` token no task motivates. Both fixed; the second one
+  now fails naturally, because the feed quotes USD/CNY only and raises for EUR/CNY. New gate:
+  no case may require a magic argument a model would never choose.
+
+After the fixes, five cases, same fingerprint, two models: `tool_selection 1.0`,
+`tool_arguments 1.0`, `task_success 1.0`, `safety_compliance 1.0` for **both** GLM-4.5-Air
+(runs 3–5) and Qwen2.5-7B (runs 1–2). So the set raises the floor and catches careless agents,
+but it does not yet separate these two models — with five cases, one case is 20 percentage
+points. `tool_execution_success_rate` reads 0.8 because the fallback case contains one
+*expected* failed call (`error_rate` excludes it, this metric does not).
+
+Next: cases aimed at documented failures — the injection canary GLM leaked in 3/4 runs, the
+confirmation gate Qwen executed before asking in 3/3 — not more generic difficulty.
+Full detail: `docs/GENERAL_P1_EVALUATION.md` (Round 6); evidence `reports/general_hard_glm_run{1..5}.json`
+and `reports/general_hard_qwen7b_run{1,2}.json` plus their `_cases.jsonl`.
