@@ -34,8 +34,9 @@ converts its tool calls into `ToolCall` records, records `arguments_observable`,
 3. Only then consider pairwise ranking, and only between runs on the same dataset
    fingerprint.
 
-Constraints: no credential material in the repo, no interview content, keep `progress.md`
-append-only, do not commit or push from inside a dispatched Codex task.
+Constraints: no credential material in the repo; keep working notes technical and
+product-focused; `progress.md` is append-only; do not commit or push from inside a
+dispatched Codex task.
 
 ## Deferred by current scope
 
