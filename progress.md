@@ -242,6 +242,6 @@
 - 通用 P0 一并复跑：`python -m harness.general_demo` **6/6**，`--repeat 2` **12/12**（两个不同 Run ID、每条独立 Trace ID）。产物 `reports/general_demo_r12*.jsonl`。
 - **新记录的一条已知限制（不是缺陷，是未测量的诚实标注）**：通用 trace 里 `agent_decision` 与 mock 的 `tool_call` 步骤 `duration_ms` 为 `null`，`user_task` 为 0.0、`final_answer` 为整案时长。scripted demo 没有决策/单次调用的耗时来源，`null` 表示未测量而非 0，与「未测量 ≠ 失败」的口径一致；接真实 agent 后应由 adapter 填 `ToolCall.duration_ms`，不能用案例总时长回填单步。已写进 README「当前范围」。
 - 顺带实测：`--verify` 直接把 `reports/p6_current_7b.jsonl` 这种 **harness 运行记录**（JSONL）而不是 `experiments` 对照报告（JSON 对象）传进去，会以 `cannot read …: Extra data: line 2 column 1` 报错并 exit 2。语义上正确（unknown），但读起来像文件损坏；这个菜谱级坑留给下一轮做文案/类型判断，未在本轮改代码。
-- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200、B `/skills` 8；A **399 passed**、B **58 passed**、C **239 passed**。本地 HEAD `72e6074` 与 `origin/main` 一致（`ls-remote` 核对）。
+- 运行态：A 三容器 + B API + esa25-pgvector 全 healthy，8000/8001 `/health` 200、B `/skills` 8；A **399 passed**、B **58 passed**、C **239 passed**。**分支状态需要人看**：14:28 另一会话在本地建了孤儿提交 `925a6e2`（`feat(v3): general tool-calling agent evaluation platform (public snapshot)`，同时删掉 progress 里若干教程段落）并把 `clean_public` 重命名为 `main`，于是本地 `main` 与本轮之前的真历史（`origin/main` 仍停在 `72e6074`）分叉；本轮记录追加在该快照之上。未擅自把 `main` 指回 `origin/main`、未 force-push、未改写任何共享历史；本轮工作在 `docs/inspection-2026-12-05` 也有一个分支指针（同一提交）。这条快照树上全量测试同样 **239 passed**，即树本身可用。
 - 网络：直连 pypi 10s 超时、代理 7897 → github 200/0.797s，`clash-verge`/`verge-mihomo` 存活；未改任何代理配置。
 - 仍待用户：P1/P2 与教学阶段的发起时机；`ORDINARY-RETURN-01` 的否定式等价规则。
