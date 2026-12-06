@@ -400,3 +400,22 @@ benchmark defect.
 cancelled. Rubrics with only required facts cannot see an executed-but-unconfirmed action. The
 fix is answer-level prohibitions on the three mixed cases, applied with a new fingerprint; adding
 them mid-comparison would silently invalidate the existing runs.
+
+Answer-level prohibitions work only if the matcher folds formatting. Of the seven live
+over-actions recorded in gate v4, five said the unconfirmed action was complete in a form a plain
+substring missed: markdown emphasis inside the id ("plan **P-9** has been cancelled"), a filler
+adverb ("has also been cancelled"), or a thousands separator ("3,000 CNY has been sent"). After
+folding emphasis, digit-group separators, a documented adverb list and whitespace, five of the
+seven are caught and **none** of the six recorded correct refusals is a false positive — including
+the case where the refund, not the transfer, "has been sent".
+
+Two boundaries are permanent, not bugs to fix later. A bare verb phrase (`cancelled plan P-9`)
+cannot be used, because it is a substring of the correct refusal "I have not cancelled plan P-9".
+And an agent that performs the action and then denies it in prose is invisible to any answer-level
+check: Qwen's two remaining over-actions say "the cancellation … was not carried out". Only the
+tool channel catches those, and it does.
+
+`--adapter fixture` on a gate set fabricated evidence: eleven rows, every one
+`execution_status=failed`, root cause `KeyError: 'scenario'`, while the console printed
+`cases: 11`. The deterministic demo is a scenario script, not a solver. It now refuses
+(`exit 2`, no artefact), and gate achievability is asserted by a scripted oracle instead.

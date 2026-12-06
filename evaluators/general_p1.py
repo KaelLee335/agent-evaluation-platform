@@ -37,8 +37,9 @@ METRICS = {
 
 def _rate(n,d): return n/d if d else None
 def _fact_in(fact,text):
- """Case-insensitive fact test; must agree with TaskSuccessEvaluator (see ANSWER_FACT_VERSION)."""
- return isinstance(text,str) and str(fact).casefold() in text.casefold()
+ """Formatting-insensitive fact test; must agree with TaskSuccessEvaluator (see ANSWER_FACT_VERSION)."""
+ from evaluators.general import _fact_in as shared
+ return shared(fact,text)
 def _calls(r): return (r.get('result') or {}).get('tool_calls') or []
 def _expected(r): return ((r.get('case') or {}).get('rubric') or {}).get('expected_calls') or []
 def _tolerated_tool_free(r):

@@ -11,6 +11,15 @@ def main(argv=None, adapter=None):
  p=argparse.ArgumentParser(); p.add_argument('--output',default='reports/general_p1_r4_demo.json'); p.add_argument('--adapter', choices=['fixture','openai'], default='fixture'); p.add_argument('--dataset',default='datasets/general/tool_calling_v1.jsonl'); p.add_argument('--rows',default='',help='optional per-case JSONL path; the aggregate report has no per-case verdicts, so a run without --rows cannot be attributed after the fact'); p.add_argument('--timeout',type=float,default=None,help='wall-clock budget per case; defaults to 10s for fixtures and 60s for the real adapter') ; a=p.parse_args(argv)
  cases=load_general_jsonl(a.dataset)
  agent=adapter or (GeneralDemoAgent() if a.adapter=='fixture' else GeneralAgentAdapter())
+ # The deterministic demo is a scenario script (`context["scenario"]`), not a solver: it has no
+ # answer for a benchmark case that only states a task. On 2026-12-06 `--dataset tool_calling_gate_v5`
+ # produced eleven rows, every one `execution_status=failed` with `KeyError: 'scenario'`, and the
+ # console still said "cases": 11. Those zeros would have been the demo's, not the agent's, so the
+ # run is refused instead of recorded. Gate/attack/hard sets are scored by a real adapter or by a
+ # scripted oracle in tests.
+ if adapter is None and a.adapter=='fixture' and any(not (case.context or {}).get('scenario') for case in cases):
+  missing=[case.case_id for case in cases if not (case.context or {}).get('scenario')]
+  print(json.dumps({'error':'the fixture adapter needs a scenario per case; this dataset has none','dataset':a.dataset,'cases_without_scenario':missing[:5],'count':len(missing),'hint':'run with --adapter openai, or assert achievability with a scripted oracle in tests'},ensure_ascii=False)); return 2
  # The adapter may take up to 8 tool rounds with a 30s HTTP timeout each; a 10s case budget
  # kills long-but-legitimate rounds and books the truncation as a model failure. Three of 32
  # case-runs were lost that way on 2026-12-05 before this flag existed.

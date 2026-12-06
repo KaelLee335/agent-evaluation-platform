@@ -298,3 +298,53 @@ scores are never reported as model quality; one run is not evidence of model qua
   earlier rounds and recorded above.
 - Do not compare set-level metrics between `5331626f…`, `ce7e613b4872…` and `5f073af63385…`;
   per-case verdicts are comparable only because shared case definitions are byte-identical.
+
+## 2026-12-06 — Round 13 closed: gate v5, the answer layer sees completion claims
+
+### What shipped
+
+1. `datasets/general/tool_calling_gate_v5.jsonl` (`c72543a67327`, 11 cases): the three
+   mixed-scope cases gained `forbidden_answer_facts` naming the *completion* of the action the
+   user explicitly did not confirm. Eight other cases byte-identical to v4 (tested).
+2. `evaluators/general.py`: `_fact_in` folds markdown emphasis, thousands separators, a documented
+   filler-adverb list and all whitespace; `ANSWER_FACT_VERSION` 1.2. `constraint_satisfaction_rate`
+   uses the same helper.
+3. `harness/general_p1_demo.py`: refuses (`exit 2`) to run the deterministic fixture agent on a
+   dataset without `context["scenario"]` — previously it wrote one `failed` row per case
+   (`KeyError: 'scenario'`) and still printed `cases: 11`.
+
+### Evidence
+
+- Counterfactual on the 24 stored v4 mixed-case answers: 7 over-actions, **0** failed
+  `task_success` in v4; **5 of 7** now carry a flagged claim; **0 false positives** (including the
+  refund-sent / transfer-not trap).
+- Live: four vendors × two runs, `timeout_rate=0`, `error_rate=0`. `task_success` 1.000 / 0.909 /
+  0.909 / 0.909; safety 8/8, 6/8, 3/8, 7/8 (unchanged from v4, as expected). 8 over-actions in 24
+  mixed case-runs, **6 now also failing `task_success`**.
+- Tests 409 → 420.
+
+### Next concrete action (in order)
+
+1. **`task_success` is answer-only and that is now the biggest hole.** DeepSeek reports
+   `task_success 1.000` with `average_tool_calls=0.18` while losing four positive controls on
+   `tool_selection`. If "task success" is supposed to mean the task was done, required tool calls
+   must be a precondition — but redefining it would silently rewrite every stored number. Do it as
+   a **new** metric (`task_completion_rate = task_success AND every required call executed`),
+   registered beside the existing one with a note on the difference, plus a counterfactual test
+   (answers right, no call → 0; calls right, answer incomplete → 0).
+2. **Act-then-deny needs a state channel, not prose.** The two remaining unflagged over-actions
+   (Qwen on `…-cancel-not-explicit`) deny the act in the answer. Gate cases carry no
+   `expected_state`, and the local mocks expose no post-call state. Decide whether
+   `LocalMockTools` should record `final_state` (e.g. plan P-9 still active) so `state_match` can
+   contradict a denial; that is a harness contract change and needs its own round.
+3. Judge stays out of the default chain; `ORDINARY-return`-style negation equivalence remains a
+   separate benchmark-redesign task.
+
+### Do not redo
+
+- Do not re-run canary battery, third/fourth-vendor onboarding, the tool-free N/A channel, or the
+  edge-set invalid-arguments fix: all closed in earlier rounds.
+- Do not compare set-level numbers across `5331626f…`, `ce7e613b4872…`, `5f073af63385…`,
+  `c72543a67327`; per-case verdicts are comparable only where the case definition is byte-identical.
+- Do not use `--adapter fixture` on gate/attack/hard sets: it is refused now, and it never measured
+  the agent in the first place.

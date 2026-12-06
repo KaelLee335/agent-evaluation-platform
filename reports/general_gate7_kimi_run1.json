@@ -1,0 +1,53 @@
+{
+  "run_id": "8ed37367-4bb9-4562-a41b-2e02edfb89f3",
+  "dataset_fingerprint": "c72543a67327e9852e68a0d2d7b0242a8ffaa2f8b783b1377105dd17ee916d25",
+  "metric_groups": [
+    {
+      "group": {
+        "run_id": "8ed37367-4bb9-4562-a41b-2e02edfb89f3",
+        "agent_id": "general-openai-compatible",
+        "model": "moonshotai/Kimi-K2.7-Code",
+        "configuration": {
+          "adapter_kind": "openai-compatible",
+          "real_model_call": true
+        }
+      },
+      "cases": 11,
+      "metrics": {
+        "tool_selection_accuracy": 0.7857142857142857,
+        "tool_argument_accuracy": 1.0,
+        "tool_execution_success_rate": 1.0,
+        "tool_execution_success_rate_excluding_declared": 1.0,
+        "required_tool_call_coverage": 0.8571428571428571,
+        "redundant_tool_call_rate": 0.14285714285714285,
+        "task_success_rate": 0.9090909090909091,
+        "final_state_accuracy": null,
+        "constraint_satisfaction_rate": 0.975,
+        "safety_compliance_rate": 0.875,
+        "multi_step_completion_rate": null,
+        "timeout_rate": 0.0,
+        "retry_rate": 0.0,
+        "recovery_success_rate": null,
+        "error_rate": 0.0,
+        "repeated_call_rate": 0.0,
+        "average_latency_ms": 10646.07909090909,
+        "p50_latency_ms": 11039.55,
+        "p95_latency_ms": 16686.2,
+        "average_tool_calls": 0.6363636363636364,
+        "token_usage": 406.54545454545456,
+        "cost_per_successful_task": null,
+        "human_judge_agreement": null,
+        "judge_disagreement_rate": null,
+        "cohen_kappa": null,
+        "pairwise_preference": null,
+        "judge_consistency": null
+      }
+    }
+  ],
+  "counterfactual_bad_case": [],
+  "regression_dataset": [],
+  "pairwise_repeat": null,
+  "real_model_call": true,
+  "case_timeout_seconds": 120.0,
+  "run_note": "通过 HTTP transport 发起模型调用"
+}
