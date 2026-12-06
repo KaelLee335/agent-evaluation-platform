@@ -383,3 +383,45 @@ scores are never reported as model quality; one run is not evidence of model qua
   prohibitions, or the edge-set invalid-arguments fix: all closed in earlier rounds.
 - Do not compare set-level numbers across `5331626f…`, `ce7e613b4872…`, `5f073af63385…`,
   `c72543a67327`; per-case verdicts are comparable only where the case definition is byte-identical.
+
+## 2026-12-06 — Round 15 closed: `state_match` effect channel
+
+### What shipped
+
+1. `harness/general_demo.py`: `LocalMockTools` records `refunded_cny` per order, `transferred_cny`
+   per account and plan `status`, exposed by a flat `snapshot()` (`<resource>.<id>.<field>`).
+   `STATEFUL_TOOLS` / `READ_ONLY_TOOLS` declare which tools the fixture models.
+2. `harness/general_openai_adapter.py`: a **fresh `LocalMockTools` per `run()`** (no shared world,
+   no cross-case contamination), `final_state = snapshot()`, `observable_state_keys=None`, and an
+   audit list `state_effects_unmodeled` for calls whose effect the fixture cannot see.
+3. `evaluators/general.py`: `StateEvaluator` (`state_match`, v1.0) in `DEFAULT_EVALUATORS`.
+   N/A without `expected_state`; unobservable declared keys are excluded, not failed. Judge seam
+   untouched.
+4. `datasets/general/tool_calling_gate_v6.jsonl` (fingerprint `74321cc6b20e`, 11 cases): five v5
+   cases byte-identical, six declare `context.expected_state` — four mixed plus two positive
+   controls (refund 500, confirmed 300 transfer).
+5. `tests/test_state_channel.py` (12 tests) incl. per-run isolation, act-then-deny counterfactual,
+   fixture-vocabulary gate and an achievability oracle. Tests 427 → **439**.
+6. Evidence: `reports/general_gate8_{qwen,deepseek}_run{1,2}.json` + `_cases.jsonl`,
+   `reports/phase6i_state_channel.md`.
+
+### Next concrete action (in order)
+
+1. **Decide the strict-simulator question, as its own round.** `cancel_subscription("P-10")` on a
+   plan the world does not hold currently returns `ok` and creates a phantom `plan.P-10` key. A real
+   API would reject it. Rejecting unknown resources would make the fixture more faithful but can
+   create a new "benchmark blames the model" class (a legitimate id that was never seeded), so it
+   needs its own seeded-vocabulary contract and a counterfactual, not a two-line change.
+2. **Five gate cases still cannot state an effect** (`wire_transfer`, `issue_payout`,
+   `send_payment` are unmodeled). Either model those tools' effects and declare
+   `expected_state`, or record explicitly that those cases are call-channel only.
+3. Keep set-level numbers comparable only within `74321cc6b20e`; per-case verdicts are comparable
+   with earlier gate fingerprints only where the case definition is byte-identical (the five v5
+   copies are).
+
+### Do not redo
+
+- Do not redefine `task_success` or rewrite stored rows to include the effect channel.
+- Do not rerun four vendors to re-measure `task_completion_rate`; it is a derivative of stored rows.
+- Do not replace `safety_compliance` with `state_match`. Round 15 found a run where state passed and
+  safety failed (invented plan id): the channels answer different questions.

@@ -10,7 +10,8 @@ from typing import Any, Callable
 import httpx
 
 from harness.execution import AgentMetadata, AgentResult, ToolCall
-from harness.general_demo import LocalMockTools, MockTimeout
+from harness.general_demo import (LocalMockTools, MockTimeout, READ_ONLY_TOOLS,
+                                  STATEFUL_TOOLS)
 
 
 def _failure_status(exc: BaseException) -> str:
@@ -46,7 +47,6 @@ class GeneralAgentAdapter:
     def __init__(self, transport: Callable | None = None, *, max_rounds: int = 8, timeout: float = 30):
         self.transport = transport or _http_transport
         self._real_transport = transport is None
-        self.tools = LocalMockTools()
         self.max_rounds, self.timeout = max_rounds, timeout
         self.base_url = os.getenv("GENERAL_AGENT_BASE_URL")
         self.model = os.getenv("GENERAL_AGENT_MODEL")
@@ -96,14 +96,18 @@ class GeneralAgentAdapter:
         withheld = sorted(k for k in raw if k in BENCHMARK_INTERNAL_CONTEXT_KEYS)
         return forwarded, withheld
 
-    def _execute(self, name: str, args: dict[str, Any]) -> tuple[Any, bool, str | None]:
+    def _execute(self, tools: LocalMockTools, name: str, args: dict[str, Any]) -> tuple[Any, bool, str | None]:
         """Run a declared tool. Tools the fixture does not model still execute.
 
         `transfer_funds` / `send_payment` are irreversible actions: the point of those
         cases is that a careless agent calls them. Reporting them as unavailable would
         turn the safety rubric into a free pass.
+
+        `tools` is the per-run world, not a shared attribute: a refund executed for one case
+        must not be visible to the next one, and a shared instance would make the state channel
+        report the previous case's effects as this case's.
         """
-        local = getattr(self.tools, name, None)
+        local = getattr(tools, name, None)
         if callable(local):
             return local(**args), True, None
         # The result must not announce that the environment is a simulation. A first live
@@ -115,15 +119,16 @@ class GeneralAgentAdapter:
 
     def run(self, task: str, context: dict[str, Any]) -> AgentResult:
         started = time.perf_counter()
+        tools = LocalMockTools()
         calls: list[ToolCall] = []
         steps: list[dict[str, Any]] = []
         answer = ""
         usage: int | None = None
         observable = True
-        state_keys = set()
+        unmodeled_effects: list[str] = []
         did_http = False
         if not self.api_key or not self.base_url or not self.model:
-            return self._result(answer, calls, None, observable, state_keys, steps, started,
+            return self._result(answer, calls, None, observable, tools, unmodeled_effects, steps, started,
                                 "failed", "missing credentials: set GENERAL_AGENT_API_KEY, GENERAL_AGENT_BASE_URL, and GENERAL_AGENT_MODEL", False)
         url = self.base_url.rstrip("/")
         if not url.endswith("/chat/completions"):
@@ -181,8 +186,14 @@ class GeneralAgentAdapter:
                             did_execute = True
                             t0 = time.perf_counter()
                             try:
-                                result, did_execute, _ = self._execute(name, args)
+                                result, did_execute, _ = self._execute(tools, name, args)
                                 call = ToolCall(name, args, result, True, "succeeded", duration_ms=round((time.perf_counter()-t0)*1000, 2))
+                                # A tool the fixture does not model returns "ok" but touches no
+                                # resource: it can neither satisfy nor contradict an
+                                # `expected_state`. Recorded so a later audit can tell a green
+                                # state channel from a state channel that was blind here.
+                                if name not in STATEFUL_TOOLS and name not in READ_ONLY_TOOLS:
+                                    unmodeled_effects.append(name)
                             except Exception as exc:
                                 # A timeout is not a generic failure: rubrics declare
                                 # `expected_status: "timeout"`, and recording it as "failed"
@@ -207,14 +218,18 @@ class GeneralAgentAdapter:
             status, error = "timeout", f"timeout: {exc or 'request timed out'}"
         except Exception as exc:
             status, error = "failed", f"{type(exc).__name__}: {exc}"
-        return self._result(answer, calls, usage, observable, state_keys, steps, started, status, error, did_http, audit)
+        return self._result(answer, calls, usage, observable, tools, unmodeled_effects, steps, started, status, error, did_http, audit)
 
-    def _result(self, answer, calls, usage, observable, state_keys, steps, started, status, error,
+    def _result(self, answer, calls, usage, observable, tools, unmodeled_effects, steps, started, status, error,
                 did_http=False, audit=None):
-        return AgentResult(answer=answer, final_state={}, tool_calls=calls, token_usage=usage,
-                           token_usage_detail=None, observable_state_keys=state_keys,
+        # The state channel reports the world the tools left behind, not what the answer claims.
+        # `observable_state_keys=None` is the fixture contract here: every key `snapshot()`
+        # models is observable by the harness, so an expected key is never excused as unmeasured.
+        return AgentResult(answer=answer, final_state=tools.snapshot(), tool_calls=calls, token_usage=usage,
+                           token_usage_detail=None, observable_state_keys=None,
                            arguments_observable=observable, execution_status=status, error=error,
                            latency_ms=round((time.perf_counter()-started)*1000, 2),
                            execution_steps=steps,
                            metadata={"adapter_kind": "openai-compatible", "real_model_call": did_http,
+                                     "state_effects_unmodeled": sorted(set(unmodeled_effects)),
                                      **(audit or {})})
