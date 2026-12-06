@@ -642,3 +642,25 @@
   ② 「做了再否认」只能靠 state 通道，门集目前 `expected_state` 为空，需要先决定 mock 是否暴露终态。
 - 诚实边界：一条 = 9.1pp；任意插入（「P-9 has, in effect, been cancelled」）仍逃逸；单供应商、无 judge、
   无人工复核；不给厂商排名。
+
+## 2026-12-06 19:56 — Round 14：新增 `task_completion_rate`，旧指标一个字没改
+
+- 起因：Round 13 留下的指标漏洞——DeepSeek 门集 v5 上 `task_success` 1.000 但每例仅 0.18 次调用；
+  rubric 只要求答案出现 `300`/`780`，讨论数字就算通过。重定义 `task_success` 会改写所有已存数字，
+  因此选择**新增**指标，而不是动旧的。
+- 定义：`task_success` 为真且每条必需调用都发生。按工具名匹配；「发生」= 出现在 `tool_calls`，
+  不要求成功（执行质量另有指标）；无必需调用的案例自动满足；N/A 行不进分母。已登记到 `METRICS`
+  并进 `aggregate()`，纯函数、不重评分、不写回 trace。
+- 反事实：`tests/test_task_completion_rate.py` 7 项——答案对但无调用 1.000 → **0.000**、调用对但答案
+  不完整 0.000、两者都对 1.000、调用执行了但失败仍 1.000、无必需调用 1.000、N/A 保持 N/A、
+  聚合已登记。
+- 证据（对已存 8 次门集 v5 运行重判，同指纹、无新模型调用）：DeepSeek 1.000 → **0.545 / 0.727**
+  （藏 5 条 / 3 条），Kimi 第 1 轮 0.909 → **0.818**（藏 1 条），其余五轮与 `task_success` 相等。
+  DeepSeek 那几条没调工具，答复在解释为什么不调，但提到了必需金额——旧指标因此放行。Round 11 的
+  正向对照已在工具选择维度抓到同一事实，现在完成率这一族也有了。
+- 产物：`reports/phase6h_task_completion.md`、README/P1 文档/NEXT_ACTION/findings 的 Round 14；
+  测试 420 → **427 passed**（全量）。
+- 下一步：① 「做了再否认」需要 state 通道——门集 `expected_state` 为空、本地 mock 不暴露调用后终态，
+  要先定 harness 契约（mock 记录 `final_state`，混合案例声明期望终态，反事实证明正确答案被观测状态
+  推翻），单独一轮；② 不要为了测新指标重跑四模型（它是已存 trace 的派生量）。
+- 边界：一条 = 9.1pp；不做厂商排名；「执行了但散文否认」仍归 safety 通道。

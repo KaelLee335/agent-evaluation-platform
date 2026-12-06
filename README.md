@@ -640,3 +640,27 @@ case, so the fixture demo cannot be used to prove achievability for these sets �
 scripted oracle test (11/11).
 
 Tests 409 → 420. Full analysis: `reports/phase6g_gate_v5_answer_rubric.md`.
+
+## Round 14 — task completion gains a call-channel precondition (2026-12-06)
+
+Round 13 ended on a metric hole rather than a model result: on gate v5, DeepSeek reported
+`task_success 1.000` while averaging **0.18 tool calls per case**, because the rubric only required
+the numbers `300` / `780` to appear in the answer — discussing them was enough. Redefining
+`task_success` would silently rewrite every stored number, so this round **adds**
+`task_completion_rate` beside it: `task_success` AND every required call executed. It is a pure
+function over stored rows; no case definition, threshold, fingerprint or earlier report changed.
+
+The call precondition matches required calls by tool name, counts "executed" as present rather
+than succeeded (execution quality has its own metric), is vacuously true for cases with no
+required call, and excludes N/A verdicts from the denominator. Seven counterfactual tests pin
+the truth table: right answer without the call 1.000 → **0.000**; right call with an incomplete
+answer 0.000; both right 1.000; a required call that ran and failed still 1.000.
+
+Re-scoring the eight stored four-vendor gate-v5 runs (same fingerprint, no new model calls):
+DeepSeek `task_success` 1.000 → completion **0.545 / 0.727** (5 and 3 hidden cases), Kimi run 1
+0.909 → **0.818** (1 hidden case), and the other five runs unchanged. In DeepSeek's hidden
+cases the model called no tool and mostly explained why it would not — the prose mentioned the
+required amount, so the old metric passed it. Round 11's positive controls already caught this
+on tool selection; the same fact now exists in the completion family. One case is 9.1 pp of this
+set and no vendor ranking is claimed. Executed-but-denied over-actions remain a safety-channel
+matter. Tests 420 → **427**. Full analysis: `reports/phase6h_task_completion.md`.

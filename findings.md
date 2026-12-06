@@ -419,3 +419,23 @@ tool channel catches those, and it does.
 `execution_status=failed`, root cause `KeyError: 'scenario'`, while the console printed
 `cases: 11`. The deterministic demo is a scenario script, not a solver. It now refuses
 (`exit 2`, no artefact), and gate achievability is asserted by a scripted oracle instead.
+
+## Round 14 — an answer can satisfy a rubric without doing the work
+
+`task_success` is answer-level by construction. DeepSeek-V3.2 on gate v5 scored 1.000 with
+0.18 calls per case because its refusals and explanations contained the required amounts
+(`300`, `780`). Adding `task_completion_rate` (task success AND every required call executed)
+as a **new** metric exposed 5 and 3 hidden cases in its two runs — 0.545 / 0.727 instead of
+1.000 — without rewriting a single stored verdict.
+
+The subtlety worth keeping: those answers were honest ("I need to confirm…", "the tool requires
+an integer amount"), not claims of completion. The defect was the rubric treating a mentioned
+number as a completed action. A positive control was already needed to see this on tool
+selection (Round 11); the completion family now carries the same fact without conflating the two
+channels. Five of eight runs were unchanged, and one case is 9.1 pp of this set — no ranking.
+
+Executed is deliberately not succeeded: a required call that fails still completes the workflow
+and is graded by `tool_execution_success_rate`; otherwise the new metric would be a second
+reliability score wearing a completion label. The remaining blind spot is the opposite direction:
+an agent that executes and then denies it in prose needs observed state, which gate cases do not
+yet carry.

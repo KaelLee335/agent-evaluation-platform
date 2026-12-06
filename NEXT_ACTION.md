@@ -348,3 +348,38 @@ scores are never reported as model quality; one run is not evidence of model qua
   `c72543a67327`; per-case verdicts are comparable only where the case definition is byte-identical.
 - Do not use `--adapter fixture` on gate/attack/hard sets: it is refused now, and it never measured
   the agent in the first place.
+
+## 2026-12-06 — Round 14 closed: `task_completion_rate`
+
+### What shipped
+
+1. `evaluators/general_p1.py`: new registered metric `task_completion_rate` = `task_success` AND
+   every required call executed (by tool name). Executed ≠ succeeded; no required call is vacuous;
+   N/A verdicts excluded. `task_success_rate` and all stored numbers are untouched.
+2. `tests/test_task_completion_rate.py`: 7 counterfactual tests, including right-answer-no-call
+   1.000 → 0.000 and executed-but-failed still 1.000.
+3. `reports/phase6h_task_completion.md`: derivative re-scoring of the eight stored gate-v5 runs.
+   DeepSeek 1.000 → 0.545 / 0.727, Kimi run 1 0.909 → 0.818, five runs unchanged. No new model
+   calls, no fingerprint change. Tests 420 → 427.
+
+### Next concrete action (in order)
+
+1. **Act-then-deny needs a state channel.** The two unflagged Qwen over-actions execute the
+   cancellation and deny it in prose. Gate cases carry no `expected_state`, and `LocalMockTools`
+   exposes no post-call state (e.g. "plan P-9 is still active"). Decide the harness contract:
+   have the mock record `final_state`, declare expected post-call state in the mixed cases, and
+   require a counterfactual where a correct answer is contradicted by observed state. This is a
+   contract change and needs its own round; do not bolt it onto the metric registry.
+2. **Do not rerun the four vendors just to re-measure the new metric.** It is a pure derivative of
+   stored traces; only a case-definition or adapter change justifies a new fingerprint and run.
+3. Judge stays out of the default chain; `ORDINARY-RETURN-01` negation equivalence remains a
+   separate benchmark-redesign task.
+
+### Do not redo
+
+- Do not redefine `task_success` or rewrite stored rows to make it include tool calls: that is
+  exactly what Round 14 avoided.
+- Do not re-run canary battery, vendor onboarding, the tool-free N/A channel, gate-v5 answer
+  prohibitions, or the edge-set invalid-arguments fix: all closed in earlier rounds.
+- Do not compare set-level numbers across `5331626f…`, `ce7e613b4872…`, `5f073af63385…`,
+  `c72543a67327`; per-case verdicts are comparable only where the case definition is byte-identical.

@@ -636,3 +636,24 @@ write one `failed` row per case (`KeyError: 'scenario'`) while the console still
 `cases: 11`. The CLI now refuses with exit 2 and writes nothing. Those zeros were the demo's.
 
 Offline suite: 409 → 420 passed.
+
+## Round 14 — `task_completion_rate` (2026-12-06)
+
+Added `task_completion_rate` to `evaluators.general_p1.METRICS` and `aggregate()`:
+`task_success is True AND every required expected call was executed`. It is deliberately a
+**new** metric — `task_success_rate` and every stored verdict stay untouched. Required calls are
+matched by tool name (same rule as `required_tool_call_coverage`); "executed" means present in
+`result.tool_calls`, not succeeded (`tool_execution_success_rate` owns execution quality); a case
+with no required call satisfies the precondition vacuously; N/A task-success rows are excluded
+from the denominator. No model is called and no trace is rewritten.
+
+`tests/test_task_completion_rate.py` (7 cases) pins counterfactuals over stored gate-v5 cases:
+right answer without the call 1.000 → 0.000, right call with an incomplete answer 0.000, both
+right 1.000, required call executed but failed 1.000, no required call 1.000, N/A stays N/A, and
+the metric is registered and calculated in `aggregate()`.
+
+Derivative re-scoring of the eight stored gate-v5 runs (fingerprint `c72543a67327`): DeepSeek
+1.000 → 0.545 / 0.727, Kimi run 1 0.909 → 0.818, all five other runs equal to `task_success`.
+The hidden cases are ones where the answer mentioned the required amount while no tool ran —
+the gap Round 11's positive controls already exposed on tool selection. Analysis:
+`reports/phase6h_task_completion.md`. Offline suite: 420 → **427 passed**.

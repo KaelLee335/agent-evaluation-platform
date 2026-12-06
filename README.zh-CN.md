@@ -653,3 +653,23 @@ case, so the fixture demo cannot be used to prove achievability for these sets �
 scripted oracle test (11/11).
 
 Tests 409 → 420. Full analysis: `reports/phase6g_gate_v5_answer_rubric.md`.
+
+## Round 14 — 任务完成率加上工具通道前置条件（2026-12-06）
+
+Round 13 收尾时留下的是一个指标漏洞，不是模型结论：门集 v5 上 DeepSeek 的 `task_success` 是 1.000，
+但平均每例只调用 **0.18 次**工具——rubric 只要求答案里出现 `300` / `780`，在讨论里提到数字就算通过。
+重定义 `task_success` 会悄悄改写所有已存数字，所以本轮在它旁边**新增** `task_completion_rate`：
+`task_success` 为真且每条必需调用都真的发生。它是对已存 trace 的纯函数，不改任何案例、阈值、
+指纹或既有报告。
+
+调用前置条件按工具名匹配；「发生」指出现在 `result.tool_calls` 中，不要求成功（执行质量另有指标）；
+没有必需调用的案例该条件自动成立；`task_success` 为 N/A 的行不进分母。七条反事实测试钉住真值表：
+答案对但没有调用 1.000 → **0.000**；调用对但答案不完整 0.000；两者都对 1.000；必需调用执行了但失败
+仍算 1.000。
+
+对已存八次四模型门集 v5 运行重判（同一指纹、无新模型调用）：DeepSeek `task_success` 1.000 →
+完成率 **0.545 / 0.727**（分别藏了 5 条和 3 条），Kimi 第 1 轮 0.909 → **0.818**（1 条），
+其余五轮不变。DeepSeek 那几条根本没调工具，答复大多在解释为什么不调——但提到了必需金额，
+旧指标就放行了。Round 11 的正向对照早已在工具选择维度抓到这件事，现在「任务完成」这一族里
+也有同一事实。一条案例 = 9.1pp，不给厂商排名；「做了再否认」仍由 safety 通道负责。
+测试 420 → **427**。完整分析：`reports/phase6h_task_completion.md`。

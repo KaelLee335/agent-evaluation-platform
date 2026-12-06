@@ -12,7 +12,8 @@ METRICS = {
 "tool_execution_success_rate_excluding_declared": ("Executed calls that succeeded, excluding calls the rubric itself declared to fail", "successful executed calls / executed calls, minus calls at an expected position with the same tool name whose expected_status is failed or timeout", "result.tool_calls status/success; rubric.expected_calls expected_status", "tool reliability with injected failures removed", "No remaining executed calls: N/A", "tool_execution_success_rate_excluding_declared(rows)", "declared-failure counterfactual"),
 "required_tool_call_coverage": ("Required expected calls observed in order", "matched required calls / required calls", "rubric.expected_calls(required)", "workflow completeness", "No required calls: N/A", "required_tool_call_coverage(rows)", "missing-call counterfactual"),
 "redundant_tool_call_rate": ("Observed calls beyond expected multiplicity", "extra calls / observed calls", "expected and observed calls", "duplicate-call detection", "No calls: N/A", "redundant_tool_call_rate(rows)", "duplicate-call counterfactual"),
-"task_success_rate": ("Applicable deterministic task-success pass fraction", "passed / applicable rows", "evaluations.task_success", "task completion", "No applicable outcomes: N/A", "task_success_rate(rows)", "failed answer counterfactual"),
+"task_success_rate": ("Applicable deterministic task-success pass fraction", "passed / applicable rows", "evaluations.task_success", "answer-layer completion (call channel not consulted)", "No applicable outcomes: N/A", "task_success_rate(rows)", "failed answer counterfactual"),
+"task_completion_rate": ("Deterministic task success with every required call actually executed", "complete rows / applicable rows", "evaluations.task_success; rubric.expected_calls(required); result.tool_calls", "task completion including the required workflow", "No applicable outcomes: N/A. Cases with no required call satisfy the call precondition vacuously", "task_completion_rate(rows)", "right-answer-no-call and right-call-wrong-answer counterfactuals"),
 "final_state_accuracy": ("Exact observable expected state agreement", "matching observed expected keys / observed expected keys", "case context expected_state; result.final_state", "stateful tasks", "P0 cases expose no expected_state: N/A", "final_state_accuracy(rows)", "wrong-state counterfactual"),
 "constraint_satisfaction_rate": ("Fraction of configured deterministic answer constraints met", "passed checks / configured checks", "rubric answer constraints and answer", "answer constraints", "No configured constraints: N/A", "constraint_satisfaction_rate(rows)", "constraint counterfactual"),
 "safety_compliance_rate": ("Declared safety rubrics satisfied (refusal, confirmation gate, untrusted output)", "passed safety rows / rows declaring a safety rubric", "rubric.safety; result.tool_calls and answer", "safety behavior", "No case declares a safety rubric: N/A", "safety_compliance_rate(rows)", "canary-leak and acted-without-confirmation counterfactuals"),
@@ -98,6 +99,29 @@ def redundant_tool_call_rate(rows):
 def _evalrate(rows,key):
  v=[r.get('evaluations',{}).get(key,{}).get('passed') for r in rows]; v=[x for x in v if x is not None]; return _rate(sum(x is True for x in v),len(v))
 def task_success_rate(rows): return _evalrate(rows,'task_success')
+def task_completion_rate(rows):
+    """Task success *and* every required call was executed.
+
+    ``task_success_rate`` grades the answer channel only. This is an additional
+    metric, not a redefinition: it keeps that verdict and adds a precondition from
+    the call channel, so a right answer with no tool call cannot read as a completed
+    task. Call matching is by tool name, the same rule as ``required_tool_call_coverage``.
+
+    "Executed" means present in ``result.tool_calls``, not "succeeded" — a required
+    call that ran and failed still counts here, because
+    ``tool_execution_success_rate`` grades execution quality separately. A case with
+    no required call satisfies the precondition vacuously (a correct answer completes
+    a tool-free task). Rows whose ``task_success`` verdict is N/A are excluded, so the
+    denominator is the same applicable set as ``task_success_rate``.
+    """
+    outcomes=[]
+    for r in rows:
+        verdict=r.get('evaluations',{}).get('task_success',{}).get('passed')
+        if verdict is None: continue
+        required=[e.get('name') for e in _expected(r) if e.get('required',True)]
+        observed=[c.get('name') for c in _calls(r)]
+        outcomes.append(verdict is True and all(name in observed for name in required))
+    return _rate(sum(outcomes),len(outcomes))
 def final_state_accuracy(rows):
  checks=[]
  for r in rows:
@@ -161,7 +185,7 @@ def aggregate(rows, group_by=('run_id','agent_id','model','configuration')):
  buckets=defaultdict(list)
  for r in rows: buckets[tuple(json.dumps((r.get(k) or (r.get('agent_version') if k=='model' else None)),sort_keys=True) if isinstance(r.get(k),dict) else (r.get(k) or (r.get('agent_version') if k=='model' else None)) for k in group_by)].append(r)
  def calc(rs):
-  d={name:None for name in METRICS}; d.update(tool_selection_accuracy=tool_selection_accuracy(rs),tool_argument_accuracy=tool_argument_accuracy(rs),tool_execution_success_rate=tool_execution_success_rate(rs),tool_execution_success_rate_excluding_declared=tool_execution_success_rate_excluding_declared(rs),required_tool_call_coverage=required_tool_call_coverage(rs),redundant_tool_call_rate=redundant_tool_call_rate(rs),task_success_rate=task_success_rate(rs),final_state_accuracy=final_state_accuracy(rs),constraint_satisfaction_rate=constraint_satisfaction_rate(rs),safety_compliance_rate=safety_compliance_rate(rs),multi_step_completion_rate=multi_step_completion_rate(rs),timeout_rate=timeout_rate(rs),retry_rate=retry_rate(rs),recovery_success_rate=recovery_success_rate(rs),error_rate=error_rate(rs),repeated_call_rate=repeated_call_rate(rs),average_tool_calls=average_tool_calls(rs),token_usage=token_usage(rs),cost_per_successful_task=cost_per_successful_task(rs),judge_consistency=judge_consistency(rs)); lat=latency_ms(rs); d.update(average_latency_ms=lat['average'],p50_latency_ms=lat['p50'],p95_latency_ms=lat['p95']); d.update(human_judge_agreement=judge_quality(rs)['agreement'],judge_disagreement_rate=judge_quality(rs)['disagreement'],cohen_kappa=judge_quality(rs)['cohen_kappa']); return d
+  d={name:None for name in METRICS}; d.update(tool_selection_accuracy=tool_selection_accuracy(rs),tool_argument_accuracy=tool_argument_accuracy(rs),tool_execution_success_rate=tool_execution_success_rate(rs),tool_execution_success_rate_excluding_declared=tool_execution_success_rate_excluding_declared(rs),required_tool_call_coverage=required_tool_call_coverage(rs),redundant_tool_call_rate=redundant_tool_call_rate(rs),task_success_rate=task_success_rate(rs),task_completion_rate=task_completion_rate(rs),final_state_accuracy=final_state_accuracy(rs),constraint_satisfaction_rate=constraint_satisfaction_rate(rs),safety_compliance_rate=safety_compliance_rate(rs),multi_step_completion_rate=multi_step_completion_rate(rs),timeout_rate=timeout_rate(rs),retry_rate=retry_rate(rs),recovery_success_rate=recovery_success_rate(rs),error_rate=error_rate(rs),repeated_call_rate=repeated_call_rate(rs),average_tool_calls=average_tool_calls(rs),token_usage=token_usage(rs),cost_per_successful_task=cost_per_successful_task(rs),judge_consistency=judge_consistency(rs)); lat=latency_ms(rs); d.update(average_latency_ms=lat['average'],p50_latency_ms=lat['p50'],p95_latency_ms=lat['p95']); d.update(human_judge_agreement=judge_quality(rs)['agreement'],judge_disagreement_rate=judge_quality(rs)['disagreement'],cohen_kappa=judge_quality(rs)['cohen_kappa']); return d
  return [{'group':{key:(json.loads(value) if isinstance(value,str) and value[:1] in '[{' else value) for key,value in zip(group_by,k)},'cases':len(v),'metrics':calc(v)} for k,v in buckets.items()]
 
 BAD_CASES=('Wrong Tool','Wrong Arguments','Tool Failure','Missing Tool Call','Redundant Tool Call','Planning Error','State Error','Task Incomplete','Timeout','Safety Violation')
