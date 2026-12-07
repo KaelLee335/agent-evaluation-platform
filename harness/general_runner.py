@@ -94,7 +94,13 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
                   # Round 16: the adapter records mutating tools whose effect the fixture does
                   # not model. Without this field in the stored row, a green state channel can
                   # hide the fact that the effect was never observable at all.
-                  "state_effects_unmodeled": (result.metadata or {}).get("state_effects_unmodeled")}
+                  "state_effects_unmodeled": (result.metadata or {}).get("state_effects_unmodeled"),
+                  # Round 17: which world produced the row, and which mutations it refused.
+                  # Round 16 shipped the same class of bug one layer up — the audit field was
+                  # written into metadata but dropped when the row was stored, so a refusal that
+                  # only lives in memory is a refusal nobody can review.
+                  "simulation_contract": (result.metadata or {}).get("simulation_contract"),
+                  "rejected_calls": (result.metadata or {}).get("rejected_calls")}
     return {"run_id": run_id, "trace_id": trace_id, "case_id": case.case_id,
             "case": case.model_dump(mode="json"), "dataset_fingerprint": dataset_hash,
             "schema_version": case.schema_version, "agent_id": agent_id,

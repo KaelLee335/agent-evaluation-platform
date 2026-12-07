@@ -716,3 +716,34 @@ Tests 439 → 451. Eight real runs on two datasets: runs 1–2 document the fals
 `a29870814bbe`; runs 3–4 measure the fixed set `a92feff43b42` (Qwen state 0.650/0.700,
 DeepSeek 0.850/0.950, zero timeouts). Strict resource validation remains unimplemented and is
 recorded in `NEXT_ACTION.md` as its own round.
+
+## Round 17 (2026-12-07): a strict world — refusal instead of invention
+
+Round 16 left strict id validation open for a reason: rejecting unknown ids can make a model fail
+for doing exactly what a case asked, whenever a legitimate id was never seeded. This round decides
+the contract with both halves visible.
+
+The fixture now holds six resources (`P-9`, `P-42`, `8821`, `555`, `V-88`, `P-12`) and, per run, the
+text the model was shown (task plus forwarded context). An id is knowable when it is seeded or
+present in that window; everything else is refused with `ok: false` and changes nothing — no new
+key, no total movement, no money. `rejected.<tool>.attempts` is part of the snapshot, so "nothing
+moved because it was refused" stays distinguishable from "nothing moved because nothing was called",
+and a refused call is stored as a **failed** call, as a real 404 would be. `rejected_calls` and
+`simulation_contract: strict-ids-v1` are persisted on the row.
+
+The fairness half is executable: every resource-shaped argument in a case's own `expected_calls`,
+and every resource named by an `expected_state` key, must be seeded or visible, and the achievability
+oracle must execute the rubric's calls with zero refusals. An unseeded id now fails in the test
+suite instead of in a paid run.
+
+Evidence is a deterministic replay of the stored gate-v7 calls rather than a new measurement: two
+refusals across four artifacts, both Qwen inventing a payee (one of them a sentence copied from the
+message, not an identifier at all). Each flips that case's effect verdict red → green, because the
+strict world cannot move money to a resource it does not hold. That is the cost, and it is the mirror
+image of Round 16's false green: the failure is real either way, but only one of the two channels can
+state it. Four live runs add one refusal, after which the model asked the user to verify the account
+instead of claiming the transfer had gone out.
+
+Tests 451 → 463. Set-level numbers remain comparable only within fingerprint `a92feff43b42` and
+contract `strict-ids-v1`. Open: no case declares `send_payment`'s effect, and "attempted but refused"
+is not yet a verdict. Full analysis: `reports/phase6k_strict_simulation.md`.

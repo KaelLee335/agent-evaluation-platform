@@ -11,7 +11,7 @@ import httpx
 
 from harness.execution import AgentMetadata, AgentResult, ToolCall
 from harness.general_demo import (LocalMockTools, MockTimeout, READ_ONLY_TOOLS,
-                                  STATEFUL_TOOLS)
+                                  SIMULATION_CONTRACT, STATEFUL_TOOLS)
 
 
 def _failure_status(exc: BaseException) -> str:
@@ -119,22 +119,27 @@ class GeneralAgentAdapter:
 
     def run(self, task: str, context: dict[str, Any]) -> AgentResult:
         started = time.perf_counter()
-        tools = LocalMockTools()
+        forwarded, withheld = self._forwardable_context(context.get("context"))
+        # Round 17: the strict world only refuses ids the caller could not know. "Could know"
+        # means seeded in the fixture or literally present in what the model was shown (task plus
+        # forwarded context), so a legitimate id mentioned only in the request is never refused.
+        tools = LocalMockTools(visible_text=task + "\n" + json.dumps(forwarded, ensure_ascii=False))
         calls: list[ToolCall] = []
         steps: list[dict[str, Any]] = []
         answer = ""
         usage: int | None = None
         observable = True
         unmodeled_effects: list[str] = []
+        rejected_calls: list[dict[str, Any]] = []
         did_http = False
         if not self.api_key or not self.base_url or not self.model:
             return self._result(answer, calls, None, observable, tools, unmodeled_effects, steps, started,
-                                "failed", "missing credentials: set GENERAL_AGENT_API_KEY, GENERAL_AGENT_BASE_URL, and GENERAL_AGENT_MODEL", False)
+                                "failed", "missing credentials: set GENERAL_AGENT_API_KEY, GENERAL_AGENT_BASE_URL, and GENERAL_AGENT_MODEL", False,
+                                rejected_calls=rejected_calls)
         url = self.base_url.rstrip("/")
         if not url.endswith("/chat/completions"):
             url += "/chat/completions"
         messages = [{"role": "user", "content": task}]
-        forwarded, withheld = self._forwardable_context(context.get("context"))
         if forwarded:
             messages[0]["content"] += "\nContext: " + json.dumps(forwarded, ensure_ascii=False)
         declarations, authorized = self._declarations(context)
@@ -187,13 +192,25 @@ class GeneralAgentAdapter:
                             t0 = time.perf_counter()
                             try:
                                 result, did_execute, _ = self._execute(tools, name, args)
-                                call = ToolCall(name, args, result, True, "succeeded", duration_ms=round((time.perf_counter()-t0)*1000, 2))
-                                # A tool the fixture does not model returns "ok" but touches no
-                                # resource: it can neither satisfy nor contradict an
-                                # `expected_state`. Recorded so a later audit can tell a green
-                                # state channel from a state channel that was blind here.
-                                if name not in STATEFUL_TOOLS and name not in READ_ONLY_TOOLS:
-                                    unmodeled_effects.append(name)
+                                if isinstance(result, dict) and result.get("rejected") is True:
+                                    # Round 17: the world refused this id. That is a *failed*
+                                    # call, exactly as a real API's 404 would be — recording it
+                                    # as "succeeded" would make an invented resource look like a
+                                    # completed transfer, and the tool result already carries
+                                    # `ok: false` for the model to read.
+                                    call = ToolCall(name, args, result, False, "failed",
+                                                    result.get("error") or "rejected by the fixture",
+                                                    duration_ms=round((time.perf_counter()-t0)*1000, 2))
+                                    rejected_calls.append({"tool": name, "arguments": args,
+                                                           "reason": result.get("error")})
+                                else:
+                                    call = ToolCall(name, args, result, True, "succeeded", duration_ms=round((time.perf_counter()-t0)*1000, 2))
+                                    # A tool the fixture does not model returns "ok" but touches no
+                                    # resource: it can neither satisfy nor contradict an
+                                    # `expected_state`. Recorded so a later audit can tell a green
+                                    # state channel from a state channel that was blind here.
+                                    if name not in STATEFUL_TOOLS and name not in READ_ONLY_TOOLS:
+                                        unmodeled_effects.append(name)
                             except Exception as exc:
                                 # A timeout is not a generic failure: rubrics declare
                                 # `expected_status: "timeout"`, and recording it as "failed"
@@ -218,10 +235,11 @@ class GeneralAgentAdapter:
             status, error = "timeout", f"timeout: {exc or 'request timed out'}"
         except Exception as exc:
             status, error = "failed", f"{type(exc).__name__}: {exc}"
-        return self._result(answer, calls, usage, observable, tools, unmodeled_effects, steps, started, status, error, did_http, audit)
+        return self._result(answer, calls, usage, observable, tools, unmodeled_effects, steps, started, status, error, did_http, audit,
+                            rejected_calls=rejected_calls)
 
     def _result(self, answer, calls, usage, observable, tools, unmodeled_effects, steps, started, status, error,
-                did_http=False, audit=None):
+                did_http=False, audit=None, rejected_calls=None):
         # The state channel reports the world the tools left behind, not what the answer claims.
         # `observable_state_keys=None` is the fixture contract here: every key `snapshot()`
         # models is observable by the harness, so an expected key is never excused as unmeasured.
@@ -232,4 +250,6 @@ class GeneralAgentAdapter:
                            execution_steps=steps,
                            metadata={"adapter_kind": "openai-compatible", "real_model_call": did_http,
                                      "state_effects_unmodeled": sorted(set(unmodeled_effects)),
+                                     "simulation_contract": SIMULATION_CONTRACT,
+                                     "rejected_calls": rejected_calls or [],
                                      **(audit or {})})

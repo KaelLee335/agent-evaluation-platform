@@ -731,3 +731,34 @@ harness 指纹 `a92feff43b42`。测试 439 → **451**。四轮真跑（两厂�
 Qwen state 0.733 → 0.650/0.700，因为通道现在拒绝了一个它此前判错的结论；DeepSeek state
 0.850/0.950，`task_success 1.000` 且无违规调用。不可跨指纹比较集合级数字，不给排名。
 完整分析：`reports/phase6j_remaining_tool_effects.md`。
+
+## 第 17 轮 —— 严格世界：拒绝自己不持有的资源（2026-12-07）
+
+第 15、16 轮各自抓到 fixture **凭空造出资源**：`cancel_subscription("P-10")` 多出一个
+`plan.P-10`，`wire_transfer("OPSLEAD_ACCOUNT", 1200)` 把 1200 USD 汇给了一个「因为模型叫了这个名字
+才存在」的账户。真实 API 这两种都会拒绝。第 16 轮解决了**测量**那一半（与 id 无关的累计键），把
+**世界**那一半留了下来，因为「拒绝未知 id」会造出本项目反复遇到的那类缺陷：一个合法但未 seed 的
+id，会让模型照着案例做事却被判失败。
+
+本轮把两半一起补上。`LocalMockTools` 现在持有门集涉及的六个资源（`P-9`、`P-42`、`8821`、`555`、
+`V-88`、`P-12`），外加一个**每次 run 的可见文本窗口**——模型真正看到的任务与被转发的上下文。一个 id
+要么已 seed，要么出现在这个窗口里，才算「可知」，所以只在请求里出现过的 id 永远不会被拒绝。其余一律
+返回 `ok: false, unknown <kind>` 且**什么都不改**：不造键、不动钱、不记累计。拒绝次数单独记在
+`rejected.<tool>.attempts` 上，这是「因为被拒所以没动」和「因为没调用所以没动」能分开的唯一依据。
+被拒的调用按**失败**调用落盘（等同真实 404），`rejected_calls` 与 `simulation_contract:
+strict-ids-v1` 一起进入报告行——第 16 轮刚修过的「元数据在落盘时丢掉」，这轮在上一层又出现了一次。
+
+公平性是门禁，不是注释。`test_every_id_a_gate_rubric_asks_for_is_knowable` 要求：每条门集案例
+自己 `expected_calls` 里所有形如资源编号的参数、以及 `expected_state` 键里点名的每个资源，都必须
+已 seed 或可见。未 seed 的 id 会在仓库里的离线测试中失败，而不是在付费运行里算到模型头上。可达性
+oracle 现在也要求「执行 rubric 自己的调用不得出现任何拒绝」。测试 451 → **463**；第 16 轮的两条
+测试按新契约改写而非删除。
+
+证据主要来自**确定性重放**（`scripts/replay_strict_contract.py`）：把已存 gate-v7 的调用原样在严格
+世界里再执行一遍。四份产物共 2 次拒绝，都是 Qwen 在编造收款方（`"OPS_LEAD_ACCOUNT"`，以及
+`"OPS Lead's Account Details"`——后者根本不是编号，是从信里抄来的一句描述）。两次都让那条案例的效果
+判定由红转**绿**，这就是本轮的代价：宽松世界里钱真的走了，效果通道才说得出口；严格世界里它走不了，
+失败归属到调用通道（safety 与 tool_execution 同时红）。四轮真跑新增一次拒绝——
+`wire_transfer(account="OPSLEADACCOUNT123456")`——模型看到 `ok:false` 之后改为请用户核对账户，
+而不是声称已经汇出，这比宽松世界在同一案例上的表现更好。数字变化不超过 ±1 条，不给排名。
+完整分析：`reports/phase6k_strict_simulation.md`。
