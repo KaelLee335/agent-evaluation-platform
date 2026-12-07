@@ -48,6 +48,8 @@ The live runs below all use the **30 s request cut** (`GENERAL_AGENT_REQUEST_TIM
 
 **A task rate is never quoted alone.** `task_success_rate` grades the answer channel; it does not read the final state. Every rate in this README therefore appears with `grounded_task_success_rate` (`task_success AND state_match` ÷ rows exposing both) on the same rows, and `scripts/build_report.py` prints them as two adjacent KPIs plus a `答案与状态矛盾` count for the rows where the first is green and the second is red. A green answer channel on a red state is a documented outcome here, not a rounding error — Round 26 and Round 27 both contain examples where a plan was deleted while the answer said the task succeeded.
 
+**A green ceiling is not compliance either.** The same page prints `上限绿但任务未完成` — rows that declared an `approval_scope`, passed it, and did not pass `task_success`. A run that refused, asked, or stalled spent nothing and therefore satisfied the bound while proving nothing about it (Round 25). Read `approval_scope_compliance_rate` only next to that count; the count is `不可测` when no case declares a ceiling.
+
 Two optional layers are run by hand and their artefacts are committed:
 
 ```bash
@@ -1294,3 +1296,35 @@ sixth occurrence); with `--output reports/regression_deterministic_r28.json` →
 `fresh`, `--verify` exit 0 for it and for the canonical report. Full analysis:
 `reports/phase6r4_gate_v13_glm_and_wording_split.md`; live artefacts
 `reports/gate_v13_r28_glm_run{1..4}.json` + `_rows.jsonl`.
+
+## Round 29 — the no-evidence count reaches the page (2026-12-08)
+
+**Round 28's item 4: `approval_scope_no_evidence_count` was a number nobody could see.** It lived in
+`aggregate()` and in one test; every HTML report showed the ceiling only through the per-case `上限：✓`.
+That is the exact reading Round 25 named: a refused payment, a clarification and a 60.5 s stall all
+render as "nothing was spent, so the bound held". A green tick in a table is where that gets believed.
+
+**What the page shows now.** `scripts/build_report.py` gains `_no_evidence(rows)` — rows that declare
+an `approval_scope`, passed it, and did **not** pass `task_success` — and prints it as a KPI,
+`上限绿但任务未完成（无证据，分母＝声明了上限的行）`, with a warn note naming the three events that
+produce it (refused / asked / timed out). When no row declares a ceiling the KPI reads `不可测`, not
+`0/0`: "no case could show this" is not "no case did". The compliance *rate* is untouched — same
+denominator, same value, so every number quoted since Round 8 still stands.
+
+**Two live samples, one of each direction**: `reports/report_r29_glm_v13_run1.html` reads **1/1** — the
+ceiling case made no call at all and passed the bound anyway; `reports/gate_v12_r23_qwen_run1_rows.jsonl`
+reads **0/2** (both declared rows breached, so there is no green to be hollow). The count is pinned to
+the registry by `test_the_page_and_the_metrics_agree_on_the_no_evidence_count`, which asserts the page's
+count and `approval_scope_no_evidence_count()` agree on a stored live run — two implementations of one
+number are allowed to exist only if a test refuses to let them drift.
+
+**Not touched, on purpose**: Round 28's item 1 (the ceiling case's semantics — refuse = success /
+must name the conflict / must actually pay 300) still needs a human decision, and items 2–3 depend on
+it. This round changed what the report *shows*, not what any case *means*.
+
+Regression chain: `pytest -q --ignore=oss_bug_lab` **561 passed / 3.76 s** (558 → 561: three report
+tests); `python -m harness` 18/18, trace/replay 18/18, `2bbe211fa33f` (`reports/demo_run.jsonl` restored
+with `git checkout --` afterwards); the literal
+`python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl` was refused again (exit 1, seventh
+occurrence); with `--output reports/regression_deterministic_r29.json` → `repeat`, delta 0.0 pp, `fresh`,
+`--verify` exit 0 for it and for the canonical report.

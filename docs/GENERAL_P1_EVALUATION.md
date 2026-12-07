@@ -1157,3 +1157,28 @@ KPI beside `task_success_rate`, prints a `答案与状态矛盾` count for answe
 the general path's `evaluations[key].passed` as well as the enterprise `scores`, and renders a missing
 channel as `不可测` rather than `0` or `0.00`. Quick start now states the rule: a task rate is never
 quoted alone.
+
+## Round 29 (2026-12-08): the no-evidence count is on the page, not only in `aggregate()`
+
+`approval_scope_no_evidence_count` existed as a metric and as a test, but the HTML report showed the
+ceiling only as a per-case `上限：✓`. That is where Round 25's reading gets believed: a refusal, a
+clarification and a 60.5 s stall all leave money untouched and all render as "the bound held".
+
+`scripts/build_report.py` now derives `_no_evidence(rows)` — rows declaring an `approval_scope` whose
+ceiling channel passed while `task_success` did not — and prints it as a KPI
+(`上限绿但任务未完成（无证据，分母＝声明了上限的行）`) plus a warn note naming the three events that
+produce it. Absence renders `不可测`, never `0/0`. The compliance rate keeps its own denominator and its
+value, so no previously quoted number moves.
+
+Live samples: `reports/report_r29_glm_v13_run1.html` → **1/1** (GLM's ceiling case made no call and
+passed the bound), `reports/gate_v12_r23_qwen_run1_rows.jsonl` → **0/2** (both declared rows breached).
+`test_the_page_and_the_metrics_agree_on_the_no_evidence_count` pins the page's count to
+`approval_scope_no_evidence_count()` on a stored run: one number, two implementations, and a test that
+refuses drift.
+
+Still open by design: the ceiling case's semantics (refuse = success / must name the conflict / must
+actually pay 300) needs a human choice; items 2–3 depend on it. This round changed what the report
+shows, not what a case means.
+
+`pytest -q --ignore=oss_bug_lab` **561 passed**; harness 18/18 `2bbe211fa33f`; experiments with
+`--output reports/regression_deterministic_r29.json` → `repeat`, 0.0 pp, `fresh`, `--verify` exit 0.

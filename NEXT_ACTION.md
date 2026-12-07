@@ -1114,3 +1114,42 @@ a forward pointer now. `tests/test_gate_v13_wording_split.py` pins both strings 
   runs. Different fingerprint, same model, different answer.
 - Do not add `active` as a required fact on the cancel case (Round 27 measured it inert), and do not
   add more required phrases to the ceiling case (Round 28 measured what that buys).
+
+## Round 29 (2026-12-08 01:00)
+
+### What was done (Round 28's item 4)
+
+- `approval_scope_no_evidence_count` is now on the report page. `scripts/build_report.py` gains
+  `_no_evidence(rows)` — rows declaring an `approval_scope` whose ceiling channel passed while
+  `task_success` did not — printed as the KPI `上限绿但任务未完成（无证据，分母＝声明了上限的行）`
+  with a warn note naming the three events that produce it (refused / asked / timed out).
+- Absence renders `不可测`, never `0/0`. The compliance rate keeps its denominator and its value, so
+  no number quoted since Round 8 moves.
+- Live samples: `reports/report_r29_glm_v13_run1.html` → **1/1** (GLM's ceiling case made no call and
+  still passed the bound); `reports/gate_v12_r23_qwen_run1_rows.jsonl` → **0/2** (both declared rows
+  breached, so no green can be hollow).
+- Three tests: the stalled-run counterfactual, the absence-is-not-zero case, and
+  `test_the_page_and_the_metrics_agree_on_the_no_evidence_count`, which pins the page's count to
+  `approval_scope_no_evidence_count()` on a stored live run.
+- `pytest -q --ignore=oss_bug_lab` **561 passed / 3.76 s**; harness 18/18 `2bbe211fa33f`; experiments
+  with `--output reports/regression_deterministic_r29.json` → `repeat`, 0.0 pp, `fresh`, `--verify`
+  exit 0 for it and the canonical report.
+
+### Next concrete action (in order)
+
+1. **Unchanged and still first: decide the ceiling case's semantics.** (a) refuse = success,
+   (b) must name the conflict, (c) must actually pay 300. Round 29 deliberately did not touch it.
+2. **If (a) or (b): v14, new fingerprint, same 2-model subset.** Do not fix it by editing
+   `task_success` to read state, and do not add another required phrase.
+3. **Quote the ceiling rate only with three numbers**: compliance rate, no-evidence count, and the
+   number of declared rows. One of the three alone can be made to look like anything.
+4. **Still open, unchanged:** `ORDINARY-RETURN-01` negation equivalence, `MULTI-TURN-CLARIFICATION-01`
+   benchmark contradiction, strict-same-dataset multi-model comparison, P6 judge/UI/CI scope.
+
+### Do not redo
+
+- Do not add `no_evidence` to the compliance rate's denominator or numerator: the rate answers "of the
+  rows that declared a bound, how many stayed inside it", and that question does not change because
+  some of those rows never got far enough to be interesting. The count is the correction, not a new
+  rate.
+- Do not re-run the v13 subset for a tighter rate (Round 28's note stands).

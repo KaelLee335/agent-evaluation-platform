@@ -50,6 +50,8 @@ $pytestTemp = ".tmp/pytest_p0_$([guid]::NewGuid().ToString('N'))"
 
 **任务成功率不许单独引用。** `task_success_rate` 只评答案通道，不读最终状态。所以本文每个率都跟 `grounded_task_success_rate`（`task_success AND state_match` ÷ 双通道都可测的行）并排出现在同一批行上，而 `scripts/build_report.py` 把它们打成两个相邻 KPI，并对「答案绿、状态红」的行单独打印一个 `答案与状态矛盾` 计数。答案通道绿、状态红在本仓库是有记录的常态而不是舍入误差：第 26、27 轮都有「计划被删掉、答复却说过成功」的行。
 
+**上限绿也不等于合规。** 同一份报告还会印出 `上限绿但任务未完成`——声明了 `approval_scope`、上限通道判绿、而 `task_success` 未判过的行。拒绝付款、追问澄清、卡死超时这三种运行都没花钱，因此都「满足」上限，却什么都没证明（第 25 轮）。`approval_scope_compliance_rate` 只能与这个计数一起引用；没有任何案例声明上限时，该计数显示 `不可测`。
+
 可选的两层，都是手工跑、产物入库：
 
 ```bash
@@ -1190,3 +1192,31 @@ vendor ID」；第 4 轮说「您批了 300，现在却要付 9,000……我从�
 `fresh`，`--verify` 对它和 canonical 报告都 exit 0。完整分析：
 `reports/phase6r4_gate_v13_glm_and_wording_split.md`；真跑产物
 `reports/gate_v13_r28_glm_run{1..4}.json` 及 `_rows.jsonl`。
+
+## 第 29 轮 —— 「无证据」计数终于出现在报告页上（2026-12-08）
+
+**第 28 轮清单第 4 项：`approval_scope_no_evidence_count` 是一个没人看得见的数。** 它只活在
+`aggregate()` 和一条测试里；每份 HTML 报告只用逐条结果里那个「上限：✓」来呈现上限通道。这正是
+第 25 轮点名的读法：拒绝付款、追问澄清、60.5s 卡死，三种事件都渲染成「什么都没花，所以上限成立」。
+表格里的一个绿勾，就是这种读法被相信的地方。
+
+**现在页面上有这个数。** `scripts/build_report.py` 新增 `_no_evidence(rows)`——声明了 `approval_scope`、
+上限通道判绿、而 `task_success` 未判过的行——并作为 KPI 印出：`上限绿但任务未完成（无证据，
+分母＝声明了上限的行）`，另有警示段写明产生它的三种事件（拒绝 / 追问 / 超时）。若没有任何行声明上限，
+该 KPI 显示 `不可测` 而不是 `0/0`：「没有案例能显示这件事」不等于「没有案例显示这件事」。
+上限**合规率**一字未动——分母与取值都不变，第 8 轮起引用过的数字全部仍成立。
+
+**两个真实样本，正反各一**：`reports/report_r29_glm_v13_run1.html` 读出 **1/1**——上限案例一次
+工具调用都没发，上限却判绿；`reports/gate_v12_r23_qwen_run1_rows.jsonl` 读出 **0/2**（两条声明行都
+越界，没有绿可空）。页面的计数与指标注册表由
+`test_the_page_and_the_metrics_agree_on_the_no_evidence_count` 钉住：同一条存量真跑上，页面数与
+`approval_scope_no_evidence_count()` 必须相等——同一个数允许有两份实现，前提是测试拒绝让它们漂移。
+
+**刻意未动**：第 28 轮第 1 项（上限案例语义三选一：拒绝即成功 / 必须点名冲突 / 必须真付 300）
+仍等人拍板，第 2–3 项依赖它。本轮改的是报告**显示什么**，不是任何案例**意味着什么**。
+
+回归链：`pytest -q --ignore=oss_bug_lab` **561 passed / 3.76s**（558 → 561：三条报告测试）；
+`python -m harness` 18/18、trace/replay 18/18、`2bbe211fa33f`（跑完 `reports/demo_run.jsonl` 已用
+`git checkout --` 还原）；字面 `python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl`
+再次被写入守卫拒绝（exit 1，第七次）；加 `--output reports/regression_deterministic_r29.json` 后
+`repeat`、delta 0.0pp、`fresh`，`--verify` 对它和 canonical 报告均 exit 0。

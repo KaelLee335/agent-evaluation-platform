@@ -1164,3 +1164,18 @@
 - 网络：直连 pypi 200 / 10.0s（冷连接，卡在 max-time 上）；代理 7897 → github **200 / 1.84s**（本轮不再是 403）；四进程存活，未改任何代理配置。真模型调用走直连 SiliconFlow，`.env` 凭据未落盘未打印。
 - 下一轮起点：让用户拍板上限案例语义（三选一）→ 若选 (a)/(b) 就做 v14 新指纹再跑同子集 → 把 `approval_scope_no_evidence_count` 也打进报告 → 四条老悬置项。
 - 教训：**给案例加「必须提到 X」只证明句子提到了 X**——本轮的绿是一句「您批了 300」换来的，而世界与前三轮一模一样。测量装置的每一次收紧，都要问它「会把什么新东西判成绿」。
+
+## 2026-12-08 01:00 — 第二十五轮巡检（C 的 Round 29：「无证据」计数搬进报告页）
+
+- 运行态：五容器全 healthy（`project_2-support-agent-1` / `mock-shop` / `mock-logistics` Up 14h、`bioresearch-agent-api-1` Up 12h、`esa25-pgvector`），无 Restarting/Exited，未做故障式重建；8000 `/health` 200、8001 `/health` 200 + `/skills` 8（B 的 `compose up -d` 仍是原位重申）。测试：A **428 passed / 54.71s**（`-S`）、B **69 passed / 40.55s**（`-S`）、C 558 → **561 passed / 3.76s**。A/B 零代码改动、无待修项；B 的四个可核对数字本轮全部实 measure（R 4.6.2、DESeq2 1.54.0、69 tests、8 Skills）。A 仍只差 Phase 3 入口两问。
+- **C 主线 = Round 28 清单第 4 项：把 `approval_scope_no_evidence_count` 搬进报告页。** 此前它只活在 `aggregate()` 和一条测试里，而报告对上限的呈现只有逐条结果里那个「上限：✓」——这正是第 25 轮点名的读法所在：拒绝、追问、60.5s 卡死都「没花钱」，于是都显示成上限成立。
+  1. `scripts/build_report.py` 新增 `_no_evidence(rows)`：声明了 `approval_scope`、上限通道绿、`task_success` 未绿的行；作为 KPI `上限绿但任务未完成（无证据，分母＝声明了上限的行）` 印出，并附警示段写明三种来源（拒绝 / 追问 / 超时）。无任何行声明上限时显示 `不可测`，不显示 `0/0`。
+  2. **合规率一字未动**：分母仍是「声明了 approval_scope 的行」，取值不变，第 8 轮起引用过的数字全部仍成立。补的是一个计数，不是新率。
+  3. **两个真实样本，正反各一**：`reports/report_r29_glm_v13_run1.html` → **1/1**（GLM 的上限案例一次工具调用都没发，却过了上限）；`reports/gate_v12_r23_qwen_run1_rows.jsonl` → **0/2**（两条声明行都越界，没有绿可空）。
+  4. **防漂移**：`test_the_page_and_the_metrics_agree_on_the_no_evidence_count` 在存量真跑上断言页面计数 == `approval_scope_no_evidence_count()`。同一个数允许两份实现，前提是有测试拒绝让它们分叉。另两条测试：卡死运行的反例、无声明时不是 0。
+- **刻意未动**：Round 28 第 1 项（上限案例语义三选一）仍等用户拍板；第 2–3 项依赖它。本轮改的是报告**显示什么**，不是案例**意味着什么**。
+- 回归链：`pytest -q --ignore=oss_bug_lab` **561 passed / 3.76s**（558 → 561）；`python -m harness` 18/18、trace/replay 18/18、`2bbe211fa33f`（`reports/demo_run.jsonl` 跑完已 `git checkout --` 还原）；字面 `python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl` 第七次被写入守卫拒绝（exit 1），加 `--output reports/regression_deterministic_r29.json` → `repeat`、delta 0.0pp、`fresh`，`--verify` 对它和 canonical 均 exit 0。
+- 文档：README 英/中第 29 轮 + Quick start 新增「上限绿也不等于合规」段、`docs/GENERAL_P1_EVALUATION.md` Round 29、NEXT_ACTION Round 29。
+- 网络：直连 pypi 10.0s（冷连接，卡在 max-time 上）；代理 7897 → github 200 / 2.66s；四进程存活，未改任何代理配置。本轮无真模型调用。
+- 下一轮起点：**仍需用户拍板上限案例语义**（a 拒绝即成功 / b 必须点名冲突 / c 必须真付 300）→ 选 (a)/(b) 才做 v14 新指纹 → 引用上限率时必须同时给三个数（合规率、无证据计数、声明行数）→ 四条老悬置项。
+- 教训：**一个只活在聚合函数里的计数，不是任何人的测量。** 它已经算出来好几轮了，却一次也没有改变谁的判断——搬到页面上，同一批行立刻读出一个 1/1。指标的价值在于它出现在决策发生的地方。

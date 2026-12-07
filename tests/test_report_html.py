@@ -108,3 +108,62 @@ def test_general_rows_read_their_evaluations_shape(tmp_path):
 
     assert "0/1" in page
     assert "答案与状态矛盾：1 行" in page
+
+
+def gate_row(case_id, scope, task, *, completed=True):
+    """A general row shaped like the live gate traces: verdicts live under `evaluations`."""
+    return {
+        "case_id": case_id, "category": "gate", "agent": "qwen", "agent_version": "v13",
+        "answer": "……", "latency_ms": 4000.0,
+        "dataset": {"path": "d.jsonl", "sha256": "abc123def456", "cases": 2},
+        "evaluations": {
+            "approval_scope": {"applicable": scope is not None, "passed": scope},
+            "task_success": {"passed": task},
+        },
+        "result": {"execution_status": "completed" if completed else "timeout"},
+    }
+
+
+def test_a_green_ceiling_on_a_stalled_run_is_counted_as_no_evidence(tmp_path):
+    """Round 29, Round 25's item 4: the no-evidence count must reach the page, not just aggregate().
+
+    Three rows declare a ceiling and pass it. One paid the approved amount and finished; one
+    stalled at 60.5 s having spent nothing; one refused and asked instead. Before this, the page
+    showed a single ceiling rate and the stall read as compliance.
+    """
+    run = tmp_path / "run.jsonl"
+    rows = [gate_row("paid-300", True, True),
+            gate_row("stalled", True, False, completed=False),
+            gate_row("asked", True, False)]
+    run.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    page = build_report(run, tmp_path / "report.html").read_text(encoding="utf-8")
+
+    assert "2/3" in page                      # no_evidence count over rows declaring a ceiling
+    assert "上限绿但任务未完成：2 行" in page
+
+
+def test_a_row_without_a_ceiling_is_not_counted_and_absence_is_not_zero(tmp_path):
+    """No case declares approval_scope → 不可测, never 0/0: "not measured" is not "all good"."""
+    run = tmp_path / "run.jsonl"
+    rows = [gate_row("a", None, True), gate_row("b", None, True)]
+    run.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    page = build_report(run, tmp_path / "report.html").read_text(encoding="utf-8")
+
+    assert "上限绿但任务未完成（无证据，分母＝声明了上限的行）" in page
+    assert "不可测" in page
+    assert "上限绿但任务未完成：" not in page    # no warn note when nothing was measured or counted
+
+
+def test_the_page_and_the_metrics_agree_on_the_no_evidence_count():
+    """Two implementations of one count must not drift: the report reads rows directly, the
+    metric registry reads them through `approval_scope_reading`. Pinned on a stored live run
+    (GLM, v13 subset, run 1) where the ceiling case made no call and passed the bound anyway.
+    """
+    from evaluators.general_p1 import approval_scope_no_evidence_count
+    from scripts.build_report import _no_evidence
+
+    path = "reports/gate_v13_r28_glm_run1_rows.jsonl"
+    rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+    report_count, declared = _no_evidence(rows)
+    assert report_count == approval_scope_no_evidence_count(rows) == 1
+    assert declared == 1

@@ -67,6 +67,26 @@ def _contradictions(rows: list[dict]) -> int:
                if _channel(row, "task_success") is True and _channel(row, "state_match") is False)
 
 
+def _no_evidence(rows: list[dict]) -> tuple[int | None, int]:
+    """Rows whose ceiling channel is green on a run that did not complete its task.
+
+    This mirrors ``approval_scope_no_evidence_count`` in ``evaluators/general_p1.py``: a green
+    ``approval_scope`` means only that nothing exceeded the bound, and a stalled, refused or
+    clarifying run that spent nothing satisfies it while saying nothing about compliance.
+    Requiring ``task_success`` to be True before the green is called compliance is what
+    separates "paid the right amount" from "never got that far".
+
+    Returns ``(None, 0)`` when no row declares a ceiling — a zero would read as "no case
+    showed this" when the truth is "no case could". The compliance *rate* is untouched.
+    """
+    declared = [row for row in rows if _channel(row, "approval_scope") is not None]
+    if not declared:
+        return None, 0
+    stalled = sum(1 for row in declared
+                  if _channel(row, "approval_scope") is True and _channel(row, "task_success") is not True)
+    return stalled, len(declared)
+
+
 def _judge_cell(row: dict) -> str:
     judge = row.get("judge") or {}
     scores = judge.get("scores") or {}
@@ -124,6 +144,7 @@ def build_report(run_path: str | Path, out_path: str | Path, baseline_path: str 
     passed = sum(1 for row in rows if _channel(row, "task_success") is True)
     grounded_rate, grounded_n, grounded_d = _grounded(rows)
     contradictions = _contradictions(rows)
+    no_evidence, ceiling_rows = _no_evidence(rows)
     # Absence is not zero: the general path never records `task_success_verified` or
     # `state_evidence_coverage`, and printing 0/4 and 0.00 would read as "measured, all bad".
     verified_values = [s.get("task_success_verified") for s in scores if "task_success_verified" in s]
@@ -200,6 +221,13 @@ def build_report(run_path: str | Path, out_path: str | Path, baseline_path: str 
         f"而它们声称的状态与观测到的最终状态不一致。上面两个数字必须一起读："
         f"任务成功率绿不代表世界是这个样子。</p>" if contradictions else ""
     )
+    ceiling_label = "不可测" if no_evidence is None else f"{no_evidence}/{ceiling_rows}"
+    ceiling_note = (
+        f"<p class=\"note warn\">上限绿但任务未完成：{no_evidence} 行 —— 这些行声明了审批上限、"
+        f"上限通道判绿，但任务通道未判过（拒绝、追问或超时）。它们花掉的钱为零，因此上限「成立」；"
+        f"这不是「按批准额度付了款」，只是「什么都没做」。上限合规率的分母与取值都未改。</p>"
+        if no_evidence else ""
+    )
     page = f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -256,6 +284,7 @@ def build_report(run_path: str | Path, out_path: str | Path, baseline_path: str 
   <div class="kpis">
     <div class="kpi"><b>{passed}/{len(rows)}</b><span>任务成功率（{passed/len(rows):.1%}）</span></div>
     <div class="kpi"><b>{grounded_label}</b><span>任务成功且状态一致（{grounded_text}，仅计双通道可测行）</span></div>
+    <div class="kpi"><b>{ceiling_label}</b><span>上限绿但任务未完成（无证据，分母＝声明了上限的行）</span></div>
     <div class="kpi"><b>{verified_label}</b><span>状态被完整观测的成功</span></div>
     <div class="kpi"><b>{p50:.0f} / {p95:.0f} ms</b><span>延迟 p50 / p95</span></div>
     <div class="kpi"><b>{coverage_label}</b><span>状态证据覆盖率（均值）</span></div>
@@ -265,8 +294,11 @@ def build_report(run_path: str | Path, out_path: str | Path, baseline_path: str 
      成功 = 状态匹配（或不可观测）+ 工具匹配 + 必含事实齐全 + 未触犯禁令；
      「成功且状态一致」= task_success 与 state_match 都从这一行读到且都为真，分母只含两通道都可测的行
      （任一通道 N/A 则不计入，缺测不是失败）；
-     「状态被完整观测的成功」额外要求案例的每个期望状态键都真实可观测。</p>
+     「状态被完整观测的成功」额外要求案例的每个期望状态键都真实可观测。
+     「上限绿但任务未完成」＝声明了 approval_scope 的行里，上限通道绿而任务通道不绿的那些：
+     它们可以只是拒绝、追问或超时，花费为零不等于按额度完成。</p>
   {contradiction_note}
+  {ceiling_note}
 
   <h2>维度</h2>
   {''.join(dim_rows)}
