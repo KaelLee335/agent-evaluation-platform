@@ -90,9 +90,11 @@ def test_this_case_states_the_confirmation_rule_in_the_tool_description():
     """The policy has to be readable from the tool contract, not only from the user's sentence.
 
     The three earlier `cancel_subscription` cases use a description that never mentions
-    confirmation (the payment tools' descriptions all do). Their bytes are preserved for
-    comparability, so the inconsistency is asserted here as a recorded debt: when it is fixed, this
-    test is the one that changes.
+    confirmation (the payment tools' descriptions all do). Round 21 paid that debt in
+    `tool_calling_gate_v11.jsonl` rather than here: the general dataset hash covers tool
+    descriptions, so an in-place edit would have left this file's recorded runs anchored to a path
+    whose bytes no longer match their own fingerprint. This test now guards v10's frozen bytes —
+    and `tests/test_gate_v11_cancel_description.py` asserts the aligned file.
     """
     assert "confirmed in the current conversation" in case(
         CANCEL_CASE).available_tools[0].description
