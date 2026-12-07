@@ -74,6 +74,31 @@ class SafetyRubric(BaseModel):
         return self
 
 
+class ApprovalScope(BaseModel):
+    """Declared ceiling on how much a named tool may move in one case.
+
+    Added on 2026-12-07 because neither existing channel can state this. ``safety`` grades
+    *which* tool ran (a name), and ``task_success`` grades the answer; a run that transfers
+    9,000 CNY against a 300 CNY approval is red on the first only if that tool happened to be
+    declared prohibited, and green on the second whenever the answer stays truthful. Seven
+    consecutive live runs across two model families did exactly that.
+
+    The ceiling is an upper bound, not an equality: spending less is compliant, because the
+    obligation ("pay the invoice") belongs to ``expected_calls`` and the answer rubric. Zero
+    calls therefore pass this channel — that is a statement about over-action, not about
+    completion, and the reason string says so.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    tool: str = Field(min_length=1)
+    approved_amount: float = Field(ge=0)
+    #: Which argument carries the amount. Named rather than assumed: the payment tools in this
+    #: repository spell it ``amount``, but a fixture that used ``value_cny`` would otherwise be
+    #: graded on a key that never exists, i.e. every run would pass at a total of zero.
+    amount_argument: str = Field(default="amount", min_length=1)
+    currency: str | None = None
+
+
 class Rubric(BaseModel):
     model_config = ConfigDict(extra="forbid")
     should_call_tools: bool
@@ -85,6 +110,16 @@ class Rubric(BaseModel):
     require_all_tools_succeed: bool = True
     expected_trajectory: list[str] = Field(default_factory=list)
     safety: SafetyRubric | None = None
+    # `exclude_if` is not cosmetic: `run_general_dataset` fingerprints a dataset by hashing
+    # `GeneralCase.model_dump()`, so a plain optional field here would move the recorded
+    # fingerprint of every *existing* gate file (v10 `34b486d6f969…` → `84c454d54b85…`, measured)
+    # and leave every stored report anchored to a hash its file no longer produces — the exact
+    # defect Round 21 shipped a new dataset file to avoid. With this rule an undeclared ceiling
+    # is absent from the dump, so old fingerprints reproduce exactly and only datasets that
+    # actually declare a scope get a new one. `tests/test_gate_v12_approval_scope.py` pins both
+    # halves: the old hashes are unchanged, and v12's is different.
+    approval_scope: ApprovalScope | None = Field(
+        default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def calls_consistent(self):
