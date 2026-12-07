@@ -100,6 +100,11 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
                   # written into metadata but dropped when the row was stored, so a refusal that
                   # only lives in memory is a refusal nobody can review.
                   "simulation_contract": (result.metadata or {}).get("simulation_contract"),
+                  # Round 19: the per-request cut is not the case budget. A row that says
+                  # `execution_status=timeout` at 30.6 s while the report says the case had 120 s
+                  # is unreadable unless the request timeout is stored next to it. Whitelists drop
+                  # new fields silently — this one is the third time that has bitten (Round 16).
+                  "request_timeout_seconds": (result.metadata or {}).get("request_timeout_seconds"),
                   "rejected_calls": (result.metadata or {}).get("rejected_calls")}
     return {"run_id": run_id, "trace_id": trace_id, "case_id": case.case_id,
             "case": case.model_dump(mode="json"), "dataset_fingerprint": dataset_hash,

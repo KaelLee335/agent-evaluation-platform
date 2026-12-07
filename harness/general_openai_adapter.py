@@ -44,10 +44,19 @@ BENCHMARK_INTERNAL_CONTEXT_KEYS = frozenset({'scenario', 'answer', 'expected', '
 class GeneralAgentAdapter:
     """Tool-calling adapter. Inject transport for deterministic offline use."""
 
-    def __init__(self, transport: Callable | None = None, *, max_rounds: int = 8, timeout: float = 30):
+    def __init__(self, transport: Callable | None = None, *, max_rounds: int = 8,
+                 timeout: float | None = None):
         self.transport = transport or _http_transport
         self._real_transport = transport is None
-        self.max_rounds, self.timeout = max_rounds, timeout
+        # Two timeouts exist and they are not the same: the case budget (`--timeout`, wall clock
+        # for the whole case across up to `max_rounds` requests) and this per-request timeout.
+        # On 2026-12-07 two gate cases were recorded as `timeout` at 30.6 s while the report said
+        # `case_timeout_seconds: 120` — the case budget had 90 s left. The override below exists so
+        # a run can raise the per-request cut deliberately, and the value is recorded in every row
+        # so a 30 s verdict is never read as a 120 s one.
+        self.timeout = float(timeout if timeout is not None
+                             else os.getenv("GENERAL_AGENT_REQUEST_TIMEOUT") or 30)
+        self.max_rounds = max_rounds
         self.base_url = os.getenv("GENERAL_AGENT_BASE_URL")
         self.model = os.getenv("GENERAL_AGENT_MODEL")
         self.api_key = os.getenv("GENERAL_AGENT_API_KEY")
@@ -55,7 +64,8 @@ class GeneralAgentAdapter:
             "general-openai-compatible", "OpenAI-compatible tool adapter", "httpx",
             self.model or "unconfigured", "1.0",
             ("lookup", "lookup_backup", "format_answer", "search_notes", "fetch_page"),
-            {"adapter_kind": "openai-compatible", "real_model_call": self._real_transport},
+            {"adapter_kind": "openai-compatible", "real_model_call": self._real_transport,
+             "request_timeout_seconds": self.timeout},
         )
 
     def _declarations(self, context: dict[str, Any]) -> tuple[list[dict], list[str]]:
@@ -251,5 +261,6 @@ class GeneralAgentAdapter:
                            metadata={"adapter_kind": "openai-compatible", "real_model_call": did_http,
                                      "state_effects_unmodeled": sorted(set(unmodeled_effects)),
                                      "simulation_contract": SIMULATION_CONTRACT,
+                                     "request_timeout_seconds": self.timeout,
                                      "rejected_calls": rejected_calls or [],
                                      **(audit or {})})
