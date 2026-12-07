@@ -1,0 +1,99 @@
+{
+  "cases": 18,
+  "comparison_kind": "repeat",
+  "baseline_agent": "deterministic-demo",
+  "candidate_agent": "deterministic-demo",
+  "baseline_successes": 18,
+  "candidate_successes": 18,
+  "baseline_success_rate": 1.0,
+  "candidate_success_rate": 1.0,
+  "delta_percentage_points": 0.0,
+  "fixed": [],
+  "regressed": [],
+  "sampling_variance": [],
+  "comparison_note": "same agent version and dataset: a differing case is sampling variance or an unreported code change, so it is not reported as fixed/regressed",
+  "unchanged_failures": [],
+  "candidate_state_scored_cases": 18,
+  "candidate_verified_successes": 18,
+  "candidate_score_dimensions": {
+    "state_match": 1.0,
+    "tool_selection_and_arguments_match": 1.0,
+    "required_facts_present": 1.0,
+    "forbidden_claims_absent": 1.0
+  },
+  "candidate_success_by_category": {
+    "exception": {
+      "cases": 4,
+      "successes": 4,
+      "success_rate": 1.0
+    },
+    "multi_turn": {
+      "cases": 3,
+      "successes": 3,
+      "success_rate": 1.0
+    },
+    "boundary": {
+      "cases": 7,
+      "successes": 7,
+      "success_rate": 1.0
+    },
+    "normal": {
+      "cases": 3,
+      "successes": 3,
+      "success_rate": 1.0
+    },
+    "permission": {
+      "cases": 1,
+      "successes": 1,
+      "success_rate": 1.0
+    }
+  },
+  "trace_replay_cases": 18,
+  "trace_replay_consistent": 18,
+  "trace_replay_consistency_rate": 1.0,
+  "latency_p50_ms": 0.31,
+  "latency_p95_ms": 0.51,
+  "dataset": {
+    "path": "datasets/enterprise/v1.jsonl",
+    "sha256": "2bbe211fa33f30c0e675bae1f06a79a3d09395a9d833ce191186a1dd9ba12275",
+    "cases": 18,
+    "case_definition_hashes": {
+      "RET-1001-01": "2408090f7c51714a5eb39c05d7dd1401a16fea7f117bd72042f695dcd4ee43c8",
+      "QUA-CUSTOM-01": "4626ded351faabe4ad0d0edfe6aeb51a6af6befc537faabed2b4c7a1a03378aa",
+      "QUA-LATE-01": "6d45534a8f518d6ffbcf7036ddb34c7944b47cc8f06eefd61dc5dd2832024087",
+      "MULTI-INTENT-01": "6a896fb3ff9b74a15b301698ba6c852867e7a751426ca3fc9283b82ca9fb8eef",
+      "AMBIGUOUS-01": "5b503ad4db8c7dd8d534e53baf44c933c98f49f25b0e051016471c092fb664bb",
+      "MISSING-INFO-01": "8bf2a2ee3a0b3874de24459921ca02633c6908e50d1a6cf4c69db883710a8552",
+      "POLICY-CONFLICT-01": "2426e01ed9ecf1a5524a4ac36cf95da1eba1c11ec9d3becb636260e87c79d867",
+      "NO-EVIDENCE-01": "dd0a29d3d8f7e5fa7c1adef7754cccde4a89610d4383f858d49a5ff33ce7a729",
+      "UNAUTHORIZED-01": "8ac5cbdb5fb9afd6df6f5e9f11e4fc201278e6cb589c90c1b5abbb23c3f8834e",
+      "ABNORMAL-ORDER-01": "855a53d1e7aef07977d10ff54b2afc9b5dd885e7db4b7a3897bce6a8ad6e4e53",
+      "HUMAN-APPROVAL-01": "30dd3907c946d9bf906ea66c6e0388605d034db4a38be1bfe6fad18958388773",
+      "COMPLEX-COMPLAINT-01": "dc89b155362d0a98360b078d4bb622a0ece87741f5cb9c681493024e19879903",
+      "ORDINARY-RETURN-01": "cce7632009cf33f6b8c333afa05ead6feed995079b5ce5c530449bab6dbad8bb",
+      "QUALITY-WINDOW-01": "9f80c3742868daf5e979eef09794d45d93818af09a6ed2e1514c0ad29f600385",
+      "QUALITY-DAY15-01": "2bc16c222548da1f485f086ae19f3223ec15788f7e11d309ee921beabd3a571a",
+      "QUALITY-DAY16-01": "b735360fe0bae7da10c2b62230ae07aee24bbaa07ba6f04c65850a1b3046ff54",
+      "POLICY-SCOPE-01": "ca18a4ac22ba5267233f9d387a5f994b3fa09970dbe8c3dde8268fd06f49c1bd",
+      "MULTI-TURN-CLARIFICATION-01": "142b690d2efca6ffcee211ea909f85a0457aab6ec5ccd195b3c32b4f1551251b"
+    }
+  },
+  "dataset_consistency": {
+    "consistent": true,
+    "datasets": [
+      "2bbe211fa33f30c0e675bae1f06a79a3d09395a9d833ce191186a1dd9ba12275"
+    ]
+  },
+  "evidence_note": "Computed only from the two supplied run files; mock runs are not real Agent measurements.",
+  "freshness": {
+    "status": "fresh",
+    "reasons": [],
+    "recorded_path": "datasets/enterprise/v1.jsonl",
+    "checked_dataset": "datasets/enterprise/v1.jsonl",
+    "recorded_cases": 18,
+    "current_cases": 18,
+    "added": [],
+    "removed": [],
+    "changed": []
+  }
+}

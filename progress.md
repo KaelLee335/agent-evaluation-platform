@@ -752,3 +752,10 @@
   `--ignore=oss_bug_lab`。文档：`reports/phase6k_strict_simulation.md`、README 英/中 Round 17、
   NEXT_ACTION、`docs/GENERAL_P1_EVALUATION.md`、findings、本文件。
 - 边界：单一供应商、无 judge、无人工复核、不给排名；跨 `simulation_contract` 的集合级数字不可比。
+- 回归链（README 顺序）在本轮改动后重跑：`pytest -q --ignore=oss_bug_lab` **463 passed / 3.51s**；
+  `python -m harness` 18/18、trace/replay 18/18、coverage 1.00、dataset `2bbe211fa33f`；
+  `python -m experiments` 自比较 `repeat`、delta **0.0pp**、`fixed`/`regressed` 空、freshness `fresh`。
+  产物走独立文件名（`reports/demo_run_r17_inspect.jsonl`、`reports/regression_r17_inspect.json`、
+  `reports/evaluations_r17_inspect.sqlite`），**没有**覆盖 `regression.json` /
+  `regression_deterministic.json` —— 后者被 harness 覆盖是已知坑。
+- 提交 `6af5181`（代码/测试/文档/证据）已 push，local=remote；工作区只剩并发会话的 `?? oss_bug_lab/`。
