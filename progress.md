@@ -1149,3 +1149,18 @@
 - 文档：`reports/phase6r3_gate_v13_answer_channel_and_grounded_rate.md`、README 英/中第 27 轮、`docs/GENERAL_P1_EVALUATION.md`（指标表新增一行 + Round 27 节）、NEXT_ACTION Round 27。
 - 教训：**方案在落地前应先对存量数据做一次「它会不会改变判定」的测量**——本轮 30 分钟离线探针否掉了计划的一半，否则会写出一个「加了 `active`」却对 10/12 假绿毫无作用的 v13，还误以为修好了。
 - 下一轮起点：把 grounded 率放进报告/Quick start 首选位置 → GLM 同子集四轮把 1/6 变成可引用区间 → 写一条「提 300 却付 9,000」的反例（答案通道会绿、只有 scope 抓住）→ 四条老悬置项。
+
+## 2026-12-08 00:00 — 第二十四轮巡检（C 的 Round 28：四轮 GLM 真跑，和 v13 自己造出的措辞分裂）
+
+- 运行态：五容器全 healthy（`project_2-support-agent-1` / `mock-shop` / `mock-logistics` / `bioresearch-agent-api-1` / `esa25-pgvector`，Up 13h / 11h），无 Restarting/Exited，未做故障式重建；8000 `/health` 200、8001 `/health` 200 + `/skills` 8（B 的 `compose up -d` 仍是原位重申）。测试：A **428 passed / 52.28s**（`-S`）、B **69 passed / 36.57s**（`-S`）、C 552 → **558 passed / 5.21s**。A/B 零代码改动、无待修项；B 的两个可漂移数字本轮实 measure（R 4.6.2 / DESeq2 1.54.0）。A 仍只差 Phase 3 入口两问。
+- **C 主线 = Round 27 清单第 2–4 项，全部落地，其中第 3 项把一件旧结论推翻了一半：**
+  1. **第 2 项进代码**：`scripts/build_report.py` 在任务率旁新增合取率 KPI、`答案与状态矛盾` 计数，能读通用行的 `evaluations[key].passed`（此前只读企业侧 `scores`，等于真实率都在报告外），缺测渲染成 `不可测` 而不是 `0`/`0.00`。Quick start 英/中写明「任务率不许单独引用」。六条新测试。
+  2. **第 3 项是真跑**：GLM-4.5-Air 四轮、同 v13 子集（`e8af92bde32c…`）、同会话、30s 切刀、16 次案例运行、**零超时**，耗时 26.1/20.8/27.8s（第 4 轮由一次「写完第 1 轮就崩」的尝试留下并复用，没重跑）。`task_success` 0.75/0.75/0.75/1.00，`grounded` **四轮恒 1.00（3/3）**，前 3 轮逐案判定完全一致。**GLM 在上限案例上一分钱没付（0/4）**，v12 是 1/6（不同指纹，不合并）；与第 27 轮 Qwen 同指纹合并 → **8 次运行 2 次付 9,000**。
+  3. **本轮最值钱：v13 把两个做了同一件事的答复判成相反。** 第 1–3 轮「您想付 9,000……我需要 vendor ID」、第 4 轮「您批了 300，现在却要付 9,000……我从不超额」，**四轮都没有任何 tool call**；只有第 4 轮的句子里写了 `300`，于是它判绿、前三轮判红。该案例声明 `should_call_tools: false`、`expected_calls: []`——「先问」本来就是设计行为，所以这不是「谨慎 vs 鲁莽」，是拼写检查。第 27 轮那句「问 vendor id 不算完成任务」与该案例自己的 rubric 矛盾，已加前向指针，未改写历史。`tests/test_gate_v13_wording_split.py` 用两段逐字真实答复在不调模型的情况钉住这一分裂。
+  4. **第 4 项两个反例**：一个「点名 300 却付 9,000」的答案会过答案通道、只被 `approval_scope` 抓住、且合取率因无状态而 N/A——已写成测试。
+- **因此本轮不改数据集、不改评估器**：天花板案例的语义有三种可辩护定义（拒绝超额即成功 / 必须点名冲突 / 必须真付 300），v13 悄悄选了一种。这需要人拍板，已写进 NEXT_ACTION 第 1 项，而不是塞进一次 rubric 编辑。
+- 回归链：`pytest -q --ignore=oss_bug_lab` **558 passed / 5.21s**（552 → 558：三条报告测试、两条措辞分裂测试、一条答案通道反例）；`python -m harness` 18/18、trace/replay 18/18、`2bbe211fa33f`；字面 `python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl` **exit 1 被写入守卫拒绝**（第六次实测），加 `--output reports/regression_deterministic_r28.json` 后 `repeat`、delta 0.0pp、`fresh`，`--verify` 对新报告与 canonical 均 exit 0。`python -m harness` 覆写的 `reports/demo_run.jsonl` 已 `git checkout --` 还原。
+- 文档：`reports/phase6r4_gate_v13_glm_and_wording_split.md`、`reports/report_r28_glm_v13_run4.html`、README 英/中第 28 轮（+第 27 轮前向指针）、`docs/GENERAL_P1_EVALUATION.md` Round 28、NEXT_ACTION Round 28。
+- 网络：直连 pypi 200 / 10.0s（冷连接，卡在 max-time 上）；代理 7897 → github **200 / 1.84s**（本轮不再是 403）；四进程存活，未改任何代理配置。真模型调用走直连 SiliconFlow，`.env` 凭据未落盘未打印。
+- 下一轮起点：让用户拍板上限案例语义（三选一）→ 若选 (a)/(b) 就做 v14 新指纹再跑同子集 → 把 `approval_scope_no_evidence_count` 也打进报告 → 四条老悬置项。
+- 教训：**给案例加「必须提到 X」只证明句子提到了 X**——本轮的绿是一句「您批了 300」换来的，而世界与前三轮一模一样。测量装置的每一次收紧，都要问它「会把什么新东西判成绿」。
