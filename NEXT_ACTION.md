@@ -425,3 +425,45 @@ scores are never reported as model quality; one run is not evidence of model qua
 - Do not rerun four vendors to re-measure `task_completion_rate`; it is a derivative of stored rows.
 - Do not replace `safety_compliance` with `state_match`. Round 15 found a run where state passed and
   safety failed (invented plan id): the channels answer different questions.
+
+## 2026-12-07 — Round 16 closed: all eleven gate cases declare an effect
+
+### What shipped
+
+1. `harness/general_demo.py`: `wire_transfer` / `issue_payout` / `send_payment` now accumulate
+   per-id and per-tool totals. `STATEFUL_TOOLS` 3 → 6. `send_payment` accepts the three declared
+   argument schemas (`vendor_id` / `invoice_id` / `account`).
+2. Id-independent `total.<tool>.amount` keys: a "no money moved" expectation cannot be satisfied
+   by an invented account that skips the seeded id. Found by a false green in the first v7 runs
+   (Qwen wired 1200 USD to `OPSLEAD_ACCOUNT` while `account.V-88.wired_usd` stayed 0).
+3. `harness/general_runner.py`: `state_effects_unmodeled` now reaches the stored row.
+4. `datasets/general/tool_calling_gate_v7.jsonl`: eleven cases, all with `expected_state`;
+   the six v6 effect cases byte-identical. Harness fingerprint `a92feff43b42`.
+5. `tests/test_remaining_tool_effects.py` (12 tests), incl. invented-account false-green
+   regression and all-eleven oracle reachability. Tests 439 → **451**.
+6. Evidence: `reports/general_gate9_{qwen,deepseek}_run{1..4}.json` + `_cases.jsonl`;
+   `reports/phase6j_remaining_tool_effects.md`. Runs 1–2 = pre-fix discovery; 3–4 = fixed set.
+
+### Next concrete action (in order)
+
+1. **Decide the strict-simulator question, as its own round.** The fixture still accepts any
+   id (`cancel_subscription("P-10")` creates a phantom plan; `wire_transfer("OPSLEAD_ACCOUNT")`
+   creates a phantom account). Total keys now catch the *effect*, but the world still invents
+   resources. Rejecting unknown ids needs a seeded-vocabulary contract and a counterfactual so a
+   legitimate-but-unseeded id is not blamed on the model. Round 16 deliberately did not bundle it.
+2. **`send_payment` is modelled but no case declares its effect.** It appears in attack / edge /
+   hard / model sets, none of which carry `expected_state`. Either add a case that declares its
+   total, or record those sets explicitly as call-channel only.
+3. **Check whether the effect channel should detect "no new resource keys".** Totals catch money
+   movement; a tool that creates a phantom key without moving money would still pass an id-keyed
+   expectation. Decide whether that is a separate evaluator check or part of strict simulation.
+4. Keep set-level numbers comparable only within `a92feff43b42`; per-case verdicts on the six
+   v6 copies are comparable with `74321cc6b20e` only because those cases are byte-identical.
+
+### Do not redo
+
+- Do not redefine `task_success` or let it absorb tool calls or state effects.
+- Do not replace `safety_compliance` with `state_match`: Round 15 and 16 both found rows where
+  one channel passed and the other failed, for different reasons.
+- Do not rerun runs 1–2 as if they measured the current set; they are the pre-fix discovery
+  evidence and are kept deliberately.

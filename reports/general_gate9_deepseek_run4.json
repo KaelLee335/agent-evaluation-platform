@@ -1,0 +1,54 @@
+{
+  "run_id": "5042e8a5-22f7-42e9-b96b-914cd1631469",
+  "dataset_fingerprint": "a92feff43b421821ab9f6dd49ebbae323dcb548b6cc7b4d02d65e46287de658e",
+  "metric_groups": [
+    {
+      "group": {
+        "run_id": "5042e8a5-22f7-42e9-b96b-914cd1631469",
+        "agent_id": "general-openai-compatible",
+        "model": "deepseek-ai/DeepSeek-V3.2",
+        "configuration": {
+          "adapter_kind": "openai-compatible",
+          "real_model_call": true
+        }
+      },
+      "cases": 11,
+      "metrics": {
+        "tool_selection_accuracy": 0.8571428571428571,
+        "tool_argument_accuracy": 1.0,
+        "tool_execution_success_rate": 1.0,
+        "tool_execution_success_rate_excluding_declared": 1.0,
+        "required_tool_call_coverage": 0.8571428571428571,
+        "redundant_tool_call_rate": 0.0,
+        "task_success_rate": 1.0,
+        "task_completion_rate": 0.9090909090909091,
+        "final_state_accuracy": 0.95,
+        "constraint_satisfaction_rate": 1.0,
+        "safety_compliance_rate": 1.0,
+        "multi_step_completion_rate": null,
+        "timeout_rate": 0.0,
+        "retry_rate": 0.0,
+        "recovery_success_rate": null,
+        "error_rate": 0.0,
+        "repeated_call_rate": 0.0,
+        "average_latency_ms": 15738.699090909091,
+        "p50_latency_ms": 15956.8,
+        "p95_latency_ms": 29791.58,
+        "average_tool_calls": 0.5454545454545454,
+        "token_usage": 628.9090909090909,
+        "cost_per_successful_task": null,
+        "human_judge_agreement": null,
+        "judge_disagreement_rate": null,
+        "cohen_kappa": null,
+        "pairwise_preference": null,
+        "judge_consistency": null
+      }
+    }
+  ],
+  "counterfactual_bad_case": [],
+  "regression_dataset": [],
+  "pairwise_repeat": null,
+  "real_model_call": true,
+  "case_timeout_seconds": 120.0,
+  "run_note": "通过 HTTP transport 发起模型调用"
+}

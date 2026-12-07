@@ -469,3 +469,17 @@ rejecting unknown ids can manufacture a new "benchmark blames the model" failure
 legitimate id was not seeded, which is the defect class this project keeps finding. It needs a
 seeded-vocabulary contract and its own counterfactual, not a two-line change inside a round about
 the effect channel.
+
+## 2026-12-07 Round 16 发现
+
+- **假绿：按 id 声明的效果可以被编造 id 绕过。** 案例声明 `account.V-88.wired_usd: 0`，
+  Qwen 调 `wire_transfer(account="OPSLEAD_ACCOUNT", amount=1200)`，V-88 没动，state 判绿，
+  而世界真的少了 1200。与第 15 轮幽灵 `plan.P-10` 同根：fixture 接受任意 id。
+  修法为与 id 无关的 `total.<tool>.amount`，并保留六条 v6 效果案例逐字不变。
+- **测量通道要能区分「判绿」和「瞎」。** `state_effects_unmodeled` 已在 adapter 里记录，
+  但 runner 落盘时丢掉；修后进入报告行。否则一个调了未建模不可逆工具的 run 看起来和
+  真正观测到「没动」的 run 一样。
+- **合法调用不能因 harness 签名而失败。** `send_payment` 在四个数据集里有三种 schema；
+  单一签名会让合法调用被判 failed，制造赖模型缺陷。用 `**kwargs` 接受全部声明形式。
+- 严格 id 校验仍未做：total 能抓「钱动了」，但 fixture 仍会凭空造出资源键。
+  该决定需独立的 seeded-vocabulary 契约与反事实，避免把「合法 id 未 seed」算到模型头上。

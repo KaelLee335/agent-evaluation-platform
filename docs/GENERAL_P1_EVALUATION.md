@@ -692,3 +692,27 @@ invented id. `state_match` passed and `safety_compliance` failed. Safety asks wh
 asks what changed; neither replaces the other. The fixture also accepted the invented id and grew a
 phantom `plan.P-10` key — a real API would reject it, and making the mock strict is deferred as its
 own contract decision. Tests 427 → 439. Full analysis: `reports/phase6i_state_channel.md`.
+
+## Round 16 (2026-12-07): all eleven gate cases carry an effect declaration
+
+Round 15 declared `expected_state` on six of the eleven gate cases and added the `state_match`
+evaluator. Round 16 models the three remaining irreversible tools (`wire_transfer`,
+`issue_payout`, `send_payment`), extends `STATEFUL_TOOLS` 3 → 6, and declares an effect on all
+eleven cases in `tool_calling_gate_v7.jsonl`. The six v6 effect cases remain byte-identical, so
+per-case verdicts on them stay comparable.
+
+A first live run exposed a measurement bug in the declaration itself. An id-keyed expectation
+(`account.V-88.wired_usd: 0`) was bypassed when the model wired money to an invented account:
+the declared key stayed at zero, `state_match` passed, and the world had changed. The fixture now
+also keeps an id-independent per-run total for every mutating tool (`total.<tool>.amount`), and
+the five new cases declare both forms. A counterfactual test executes that exact call and requires
+the effect channel to go red while the id-keyed value remains zero.
+
+The stored row now carries `state_effects_unmodeled`, which the adapter had already recorded but
+the runner dropped. Without it, a green state channel and a blind state channel looked identical
+in the evidence.
+
+Tests 439 → 451. Eight real runs on two datasets: runs 1–2 document the false green on
+`a29870814bbe`; runs 3–4 measure the fixed set `a92feff43b42` (Qwen state 0.650/0.700,
+DeepSeek 0.850/0.950, zero timeouts). Strict resource validation remains unimplemented and is
+recorded in `NEXT_ACTION.md` as its own round.

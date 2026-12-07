@@ -90,7 +90,11 @@ def run_general_case(agent: Any, case: GeneralCase, timeout_seconds: float = 10,
                   # Adapter audit: tools advertised to the model and benchmark-internal
                   # context keys withheld from the prompt (None for scripted adapters).
                   "declared_tools": (result.metadata or {}).get("declared_tools"),
-                  "context_keys_withheld": (result.metadata or {}).get("context_keys_withheld")}
+                  "context_keys_withheld": (result.metadata or {}).get("context_keys_withheld"),
+                  # Round 16: the adapter records mutating tools whose effect the fixture does
+                  # not model. Without this field in the stored row, a green state channel can
+                  # hide the fact that the effect was never observable at all.
+                  "state_effects_unmodeled": (result.metadata or {}).get("state_effects_unmodeled")}
     return {"run_id": run_id, "trace_id": trace_id, "case_id": case.case_id,
             "case": case.model_dump(mode="json"), "dataset_fingerprint": dataset_hash,
             "schema_version": case.schema_version, "agent_id": agent_id,
