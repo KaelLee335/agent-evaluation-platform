@@ -42,6 +42,16 @@ $pytestTemp = ".tmp/pytest_p0_$([guid]::NewGuid().ToString('N'))"
 .venv\Scripts\python.exe -m experiments --verify reports/regression_deterministic.json
 ```
 
+### 本地可视化界面
+
+启动轻量 Dashboard（仅标准库，无需额外依赖）：
+
+```powershell
+python -m dashboard.app
+```
+
+浏览器打开 <http://127.0.0.1:8501>。页面从 `reports/*.jsonl` 读取实际保存的运行记录，可切换运行、查看任务/状态/工具指标及逐条 Trace。HTML 是本地演示，不上传数据。运行新评测后刷新页面即可看到新记录。
+
 After changing case definitions you must recompute `regression_deterministic.json`; otherwise `--verify` reports stale and CI, which runs this gate, fails. CI (`.github/workflows/ci.yml`) runs only the three offline, reproducible steps: pytest, the deterministic harness 18/18 assertion, and `--verify` fresh — no API key, Docker or paid model required, which is why it does not get skipped.
 
 The live runs below all use the **30 s request cut** (`GENERAL_AGENT_REQUEST_TIMEOUT`) and the 120 s per-case budget. That is a measurement setting, not a comparability knob: raising the cut from 30 s to 60 s added two stalls to 34 case-runs and changed one verdict (Round 24 in `docs/GENERAL_P1_EVALUATION.md`), so a run at a different cut is a **new configuration**, never a rerun of the ones recorded here. Quote its timeout count beside its rates.
@@ -1328,3 +1338,10 @@ with `git checkout --` afterwards); the literal
 `python -m experiments reports/demo_run.jsonl reports/demo_run.jsonl` was refused again (exit 1, seventh
 occurrence); with `--output reports/regression_deterministic_r29.json` → `repeat`, delta 0.0 pp, `fresh`,
 `--verify` exit 0 for it and for the canonical report.
+
+
+## Evaluation Dashboard
+
+![Evaluation workspace](docs/images/dashboard.png)
+
+Run `python -m dashboard.app` and open http://127.0.0.1:8501. Explore saved enterprise and general runs, inspect per-case traces, filter failures, and export JSON. All values are derived from saved observations; absent channels remain N/A.

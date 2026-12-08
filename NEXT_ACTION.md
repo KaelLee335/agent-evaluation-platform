@@ -1,4 +1,4 @@
-﻿# NEXT_ACTION — Agent Evaluation Platform
+# NEXT_ACTION — Agent Evaluation Platform
 
 ## Current state (2026-12-05)
 
@@ -1153,3 +1153,18 @@ a forward pointer now. `tests/test_gate_v13_wording_split.py` pins both strings 
   some of those rows never got far enough to be interesting. The count is the correction, not a new
   rate.
 - Do not re-run the v13 subset for a tighter rate (Round 28's note stands).
+
+
+## Showcase checkpoint (2026-12-08)
+
+Displayed the existing HTML report at eports/report_r29_glm_v13_run1.html and the associated live evaluation notes. Do not label mock runs as real measurements. The next concrete action remains the unresolved benchmark semantics decision documented under Round 29 item 1: decide whether the approval-ceiling case passes on refusal, explicit conflict explanation, or actual authorized payment before changing its rubric.
+
+
+## Dashboard showcase (2026-12-08)
+
+Added a dependency-free local dashboard at dashboard/app.py; verified HTTP 200 at http://127.0.0.1:8501. It reads saved reports/*.jsonl, exposes run selection, KPI cards, dimension metrics and per-case Trace details. pytest -q -p no:cacheprovider --basetemp .tmp/pytest_dashboard_showcase --ignore=oss_bug_lab: 561 passed. Full unfiltered collection includes the intentionally separate oss_bug_lab requiring LAB_SOURCE; use the documented ignore flag. Next action: reconcile dashboard field mappings against all supported enterprise/general row schemas, then add HTML export/download and per-case filters without changing benchmark scoring semantics.
+
+
+
+## Dashboard redesign (2026-12-08)
+Redesigned the workspace using original CSS and JS inspired by Langfuse/Braintrust. Added general-row support, per-case filters, trace drawer and JSON download. Next action: python -m dashboard.app, open http://127.0.0.1:8501, select a saved run and inspect one failed trace; expected: observed metrics and original execution evidence displayed with N/A for absent channels. Existing benchmark semantics decisions remain pending.
