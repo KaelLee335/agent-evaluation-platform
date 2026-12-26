@@ -18,6 +18,8 @@ def replay(trace_id: str, case: TestCase, store: RunStore) -> dict:
         answer=row["answer"], final_state=row["final_state"],
         tool_calls=[ToolCall(**call) for call in row["tool_calls"]],
         token_usage=row.get("token_usage"),
+        execution_status=row.get("execution_status", "completed"),
+        error=row.get("error") or row.get("exception"),
         observable_state_keys=set(observable) if observable is not None else None,
         arguments_observable=observation.get("arguments_observable", True),
     )

@@ -51,10 +51,6 @@ def run_case(agent: AgentAdapter, case: TestCase, timeout_seconds: float = 30,
     if error and not result.error:
         result.error = error
     scores = evaluate(case, result)
-    if error:
-        scores["task_success"] = False
-        scores["task_success_verified"] = False
-        scores["failure_taxonomy"] = "execution"
     metadata = getattr(agent, "metadata", None)
     agent_name = metadata.name if isinstance(metadata, AgentMetadata) else getattr(agent, "name", type(agent).__name__)
     agent_version = metadata.version if isinstance(metadata, AgentMetadata) else getattr(agent, "version", "unknown")

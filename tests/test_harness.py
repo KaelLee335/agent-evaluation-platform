@@ -85,3 +85,35 @@ def test_general_adapter_contract_records_shared_run_and_step_trace(tmp_path):
     assert rows[0]["framework"] == "python"
     assert rows[0]["execution_steps"][0]["tool_name"] == case.expected_tools[0].name
     assert all(row["scores"]["task_success"] for row in rows)
+
+
+def test_execution_exception_keeps_its_taxonomy_on_replay(tmp_path):
+    case = load_jsonl("datasets/enterprise/v1.jsonl")[0]
+
+    class BrokenAgent(DeterministicDemoAgent):
+        def run(self, turns, case):
+            raise RuntimeError("adapter failed")
+
+    store = RunStore(tmp_path / "runs.sqlite")
+    row, = run_dataset(BrokenAgent(), [case], tmp_path / "run.jsonl", store=store)
+    assert row["scores"]["failure_taxonomy"] == "execution"
+    assert row["replay"]["scores"]["failure_taxonomy"] == "execution"
+    assert row["replay_consistent"] is True
+
+
+def test_reported_timeout_cannot_pass_with_a_correct_answer(tmp_path):
+    case = load_jsonl("datasets/enterprise/v1.jsonl")[0]
+
+    class TimedOutAgent(DeterministicDemoAgent):
+        def run(self, turns, case):
+            result = super().run(turns, case)
+            result.execution_status = "timeout"
+            return result
+
+    store = RunStore(tmp_path / "runs.sqlite")
+    row, = run_dataset(TimedOutAgent(), [case], tmp_path / "run.jsonl", store=store)
+    assert row["scores"]["state_match"] is True
+    assert row["scores"]["task_success"] is False
+    assert row["scores"]["task_success_verified"] is False
+    assert row["scores"]["failure_taxonomy"] == "execution"
+    assert row["replay_consistent"] is True

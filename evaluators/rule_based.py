@@ -108,7 +108,10 @@ def evaluate(case, result: AgentResult) -> dict:
     forbidden = _forbidden_hits(answer, case.forbidden_claims)
     success = state_match is not False and tool_ok and not missing and not forbidden
     evidence_complete = state_scored and not unobservable_state
-    if success:
+    if result.execution_status in ("failed", "timeout"):
+        success = False
+        failure_taxonomy = "execution"
+    elif success:
         failure_taxonomy = None
     elif forbidden:
         failure_taxonomy = "business_rule"
